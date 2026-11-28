@@ -6,14 +6,32 @@ import {defineConfig} from 'vite';
 
 const rootDir = import.meta.dirname || path.resolve('.');
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
+  const isBuild = command === 'build';
+
   return {
     base: './',
+    define: isBuild
+      ? {
+          'process.env.NODE_ENV': JSON.stringify('production'),
+        }
+      : undefined,
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ and syncs pre-compiled static bundles
-      // to root / and /public so deploying either / or /dist to Cloudflare Pages works out of the box.
+      // Strips the raw-static-root fallback loader from dist/index.html during Vite build
+      // so dist/ deploys never double-load scripts.
+      {
+        name: 'clean-dist-index-html',
+        apply: 'build',
+        transformIndexHtml(html: string): string {
+          return html
+            .replace(/<script\s+data-static-fallback[^>]*>[\s\S]*?<\/script>/g, '')
+            .replace(/\s+onerror="window\.__bootStaticFallback\s*&&\s*window\.__bootStaticFallback\(\)"/g, '');
+        },
+      },
+      // Copies src/assets into dist/ and mirrors compiled assets to root /assets/
+      // so Cloudflare Pages works cleanly whether deploying dist/ or root / directly.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -31,26 +49,35 @@ export default defineConfig(() => {
 
           try {
             const builtAssetsDir = path.resolve(distDir, 'assets');
+            const rootAssetsDir = path.resolve(rootDir, 'assets');
             if (fs.existsSync(builtAssetsDir)) {
-              const files = fs.readdirSync(builtAssetsDir);
-              const jsFile = files.find((f) => f.endsWith('.js'));
-              const cssFile = files.find((f) => f.endsWith('.css'));
+              fs.rmSync(rootAssetsDir, {recursive: true, force: true});
+              fs.mkdirSync(rootAssetsDir, {recursive: true});
+              fs.cpSync(builtAssetsDir, rootAssetsDir, {recursive: true, force: true});
 
-              if (jsFile) {
-                const jsSrc = path.resolve(builtAssetsDir, jsFile);
-                fs.copyFileSync(jsSrc, path.resolve(rootDir, 'app.bundle.js'));
-                fs.copyFileSync(jsSrc, path.resolve(publicDir, 'app.bundle.js'));
-                fs.copyFileSync(jsSrc, path.resolve(distDir, 'app.bundle.js'));
+              const files = fs.readdirSync(builtAssetsDir);
+              const entryJs =
+                files.find((f) => /^index-.*\.js$/.test(f)) ||
+                files.find((f) => f.endsWith('.js'));
+              const entryCss =
+                files.find((f) => /^index-.*\.css$/.test(f)) ||
+                files.find((f) => f.endsWith('.css'));
+
+              if (entryJs) {
+                fs.copyFileSync(
+                  path.resolve(builtAssetsDir, entryJs),
+                  path.resolve(rootAssetsDir, 'drivevlc-app.js')
+                );
               }
-              if (cssFile) {
-                const cssSrc = path.resolve(builtAssetsDir, cssFile);
-                fs.copyFileSync(cssSrc, path.resolve(rootDir, 'app.bundle.css'));
-                fs.copyFileSync(cssSrc, path.resolve(publicDir, 'app.bundle.css'));
-                fs.copyFileSync(cssSrc, path.resolve(distDir, 'app.bundle.css'));
+              if (entryCss) {
+                fs.copyFileSync(
+                  path.resolve(builtAssetsDir, entryCss),
+                  path.resolve(rootAssetsDir, 'drivevlc-app.css')
+                );
               }
             }
 
-            // Also keep root /sw.js, /manifest.json, and /_headers in sync with /public
+            // Keep root /sw.js, /manifest.json, and /_headers synced with /public
             for (const staticFile of ['sw.js', 'manifest.json', '_headers']) {
               const pubFile = path.resolve(publicDir, staticFile);
               if (fs.existsSync(pubFile)) {
@@ -67,7 +94,9 @@ export default defineConfig(() => {
       },
     },
     build: {
-      chunkSizeWarningLimit: 2000,
+      target: ['es2020', 'chrome87', 'safari14', 'firefox78', 'edge88'],
+      minify: true,
+      chunkSizeWarningLimit: 1200,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

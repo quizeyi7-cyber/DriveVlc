@@ -34,6 +34,8 @@ import {
   getHistoryMap,
   hasValidToken,
   migratePreviousStorage,
+  safeRemoveItem,
+  sanitizeStoredLibrary,
   saveConfig,
   saveHistoryMap,
   setAuthData,
@@ -65,8 +67,7 @@ export default function App() {
     try {
       const cached = localStorage.getItem(STORE.lib);
       if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        return sanitizeStoredLibrary(JSON.parse(cached));
       }
     } catch (_) {}
     return [];
@@ -99,10 +100,15 @@ export default function App() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(() => {
     if (typeof window === 'undefined') return false;
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    return !isStandalone && !sessionStorage.getItem('hide_install_banner');
+    try {
+      const isStandalone =
+        Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+      const hidden = typeof sessionStorage !== 'undefined' && Boolean(sessionStorage.getItem('hide_install_banner'));
+      return !isStandalone && !hidden;
+    } catch (_) {
+      return false;
+    }
   });
 
   // Cached thumbnails for Continue Watching rail & Episode cards
@@ -133,6 +139,7 @@ export default function App() {
         .catch(() => {});
     }
 
+    let onControllerChange: (() => void) | null = null;
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       navigator.serviceWorker
         .register('./sw.js')
@@ -150,7 +157,7 @@ export default function App() {
         })
         .catch(() => {});
 
-      const onControllerChange = () => {
+      onControllerChange = () => {
         syncCredsToSW();
       };
       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
@@ -169,6 +176,9 @@ export default function App() {
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
+      if (onControllerChange && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      }
     };
   }, []);
 
@@ -378,7 +388,7 @@ export default function App() {
         window.google.accounts.oauth2.revoke(a.accessToken, () => {});
       } catch (_) {}
     }
-    localStorage.removeItem(STORE.auth);
+    safeRemoveItem(STORE.auth);
     await syncCredsToSW();
     setAuth({});
     showToast('Signed out of Google Drive');
@@ -573,7 +583,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  sessionStorage.setItem('hide_install_banner', '1');
+                  try {
+                    sessionStorage.setItem('hide_install_banner', '1');
+                  } catch (_) {}
                   setShowInstallBanner(false);
                 }}
                 className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300"
@@ -1040,7 +1052,7 @@ export default function App() {
           ThumbDB.del(`stop_${epId}`);
         }}
         onClearAllHistory={() => {
-          localStorage.removeItem(STORE.hist);
+          safeRemoveItem(STORE.hist);
           setHistoryMap({});
           setHistoryOpen(false);
           showToast('Watch history cleared');

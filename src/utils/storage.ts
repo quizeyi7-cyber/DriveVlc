@@ -90,6 +90,73 @@ export const VIDEO_EXT_RE = /\.(mp4|mkv|webm|mov|avi|m4v|ts|m2ts|mts|flv|wmv|3gp
 export const SUBTITLE_EXT_RE = /\.(srt|vtt|ass|ssa)$/i;
 export const AUDIO_EXT_RE = /\.(mka|aac|mp3|ac3|eac3|ogg|opus|flac|wav|m4a)$/i;
 
+function safeGetItem(key: string): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, val: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, val);
+  } catch (_) {}
+}
+
+export function safeRemoveItem(key: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+  } catch (_) {}
+}
+
+export function sanitizeStoredLibrary(raw: unknown): ShowLibrary[] {
+  if (!Array.isArray(raw)) return [];
+  const shows: ShowLibrary[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const s = item as Partial<ShowLibrary>;
+    if (!Array.isArray(s.episodes)) continue;
+    const showId = String(s.id || `show_${shows.length}`);
+    const showName = String(s.name || 'Media Library');
+    const episodes: EpisodeItem[] = [];
+    for (const epRaw of s.episodes) {
+      if (!epRaw || typeof epRaw !== 'object') continue;
+      const e = epRaw as Partial<EpisodeItem>;
+      if (!e.id) continue;
+      episodes.push({
+        id: String(e.id),
+        showId: String(e.showId || showId),
+        showName: String(e.showName || showName),
+        size: e.size,
+        thumb: typeof e.thumb === 'string' ? e.thumb : '',
+        durationMs: Number(e.durationMs || 0) || 0,
+        seasonNum: Number.isFinite(Number(e.seasonNum)) ? Number(e.seasonNum) : 999,
+        seasonKey: String(e.seasonKey || 'Extras'),
+        seasonLabel: String(e.seasonLabel || 'Specials & Extras'),
+        epNum: Number.isFinite(Number(e.epNum)) ? Number(e.epNum) : 999999,
+        partNum: Number(e.partNum || 0) || 0,
+        archiveOrder: Number.isFinite(Number(e.archiveOrder)) ? Number(e.archiveOrder) : 999999,
+        displayTitle: String(e.displayTitle || e.rawName || 'Episode'),
+        rawName: String(e.rawName || e.displayTitle || 'Video'),
+        seedRatio: Number(e.seedRatio || 0.3) || 0.3,
+        ext: String(e.ext || 'MP4').toUpperCase(),
+        qualityBadge: typeof e.qualityBadge === 'string' ? e.qualityBadge : '',
+        hasHevcOrSurroundHint: Boolean(e.hasHevcOrSurroundHint),
+        hasDualAudioHint: Boolean(e.hasDualAudioHint),
+        folderName: String(e.folderName || showName),
+        directDemoUrl: typeof e.directDemoUrl === 'string' ? e.directDemoUrl : undefined,
+        subtitles: Array.isArray(e.subtitles) ? e.subtitles : undefined,
+        externalAudios: Array.isArray(e.externalAudios) ? e.externalAudios : undefined,
+      });
+    }
+    if (episodes.length > 0) {
+      shows.push({ id: showId, name: showName, episodes });
+    }
+  }
+  return shows;
+}
+
 // Migrate previous storage versions (v4, v5, v6) to v7 automatically
 export function migratePreviousStorage(): void {
   const prefixes: Record<keyof typeof STORE, string> = {
@@ -99,23 +166,23 @@ export function migratePreviousStorage(): void {
     auth: 'drivevlc_auth_v',
   };
   for (const [key, prefix] of Object.entries(prefixes) as Array<[keyof typeof STORE, string]>) {
-    if (localStorage.getItem(STORE[key])) continue;
+    if (safeGetItem(STORE[key])) continue;
     for (const oldVer of ['6', '5', '4']) {
-      const val = localStorage.getItem(prefix + oldVer);
+      const val = safeGetItem(prefix + oldVer);
       if (val) {
-        localStorage.setItem(STORE[key], val);
+        safeSetItem(STORE[key], val);
         break;
       }
     }
   }
   try {
-    const cur = JSON.parse(localStorage.getItem(STORE.cfg) || '{}');
+    const cur = JSON.parse(safeGetItem(STORE.cfg) || '{}') || {};
     if (!cur.clientId || !String(cur.clientId).trim()) {
       cur.clientId = PREFILLED_CLIENT_ID;
-      localStorage.setItem(STORE.cfg, JSON.stringify(cur));
+      safeSetItem(STORE.cfg, JSON.stringify(cur));
     }
   } catch (_) {
-    localStorage.setItem(
+    safeSetItem(
       STORE.cfg,
       JSON.stringify({ clientId: PREFILLED_CLIENT_ID, apiKey: '', rootFolderId: '' })
     );
@@ -125,7 +192,8 @@ export function migratePreviousStorage(): void {
 export function getConfig(): AppConfig {
   let s: Partial<AppConfig> = {};
   try {
-    s = JSON.parse(localStorage.getItem(STORE.cfg) || '{}');
+    const parsed = JSON.parse(safeGetItem(STORE.cfg) || '{}');
+    if (parsed && typeof parsed === 'object') s = parsed;
   } catch (_) {}
   return {
     clientId: s.clientId && String(s.clientId).trim() ? String(s.clientId).trim() : PREFILLED_CLIENT_ID,
@@ -135,12 +203,13 @@ export function getConfig(): AppConfig {
 }
 
 export function saveConfig(cfg: AppConfig): void {
-  localStorage.setItem(STORE.cfg, JSON.stringify(cfg));
+  safeSetItem(STORE.cfg, JSON.stringify(cfg));
 }
 
 export function getAuth(): AuthState {
   try {
-    return JSON.parse(localStorage.getItem(STORE.auth) || '{}');
+    const parsed = JSON.parse(safeGetItem(STORE.auth) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch (_) {
     return {};
   }
@@ -195,22 +264,43 @@ export async function setAuthData(token: string, expiresInSec = 3500, userEmail:
   const email = userEmail !== null ? userEmail : prev.userEmail || '';
   const expiresAt = token ? Date.now() + expiresInSec * 1000 : 0;
   const data: AuthState = token ? { accessToken: token, expiresAt, userEmail: email } : { userEmail: email };
-  localStorage.setItem(STORE.auth, JSON.stringify(data));
+  safeSetItem(STORE.auth, JSON.stringify(data));
   await syncCredsToSW();
 }
 
 export function getHistoryMap(): Record<string, WatchHistoryEntry> {
   try {
-    return JSON.parse(localStorage.getItem(STORE.hist) || '{}');
+    const parsed = JSON.parse(safeGetItem(STORE.hist) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean: Record<string, WatchHistoryEntry> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!v || typeof v !== 'object') continue;
+      const entry = v as Partial<WatchHistoryEntry>;
+      clean[k] = {
+        id: String(entry.id || k),
+        showId: String(entry.showId || ''),
+        showName: String(entry.showName || 'Media Library'),
+        seasonKey: String(entry.seasonKey || 'Extras'),
+        seasonLabel: String(entry.seasonLabel || 'Specials & Extras'),
+        displayTitle: String(entry.displayTitle || entry.rawName || 'Episode'),
+        rawName: String(entry.rawName || entry.displayTitle || 'Video'),
+        thumb: typeof entry.thumb === 'string' ? entry.thumb : '',
+        durationSec: Number(entry.durationSec || 0) || 0,
+        watched: Boolean(entry.watched),
+        positionSec: Number(entry.positionSec || 0) || 0,
+        updatedAt: Number(entry.updatedAt || Date.now()) || Date.now(),
+        preferredAudioLang: entry.preferredAudioLang,
+        preferredSubLang: entry.preferredSubLang,
+      };
+    }
+    return clean;
   } catch (_) {
     return {};
   }
 }
 
 export function saveHistoryMap(map: Record<string, WatchHistoryEntry>): void {
-  try {
-    localStorage.setItem(STORE.hist, JSON.stringify(map));
-  } catch (_) {}
+  safeSetItem(STORE.hist, JSON.stringify(map));
 }
 
 // IndexedDB Thumbnail Store compatible with DriveVLC_MediaDB

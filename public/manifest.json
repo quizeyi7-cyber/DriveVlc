@@ -1,29 +1,29 @@
 {
-  "id": "/",
+  "id": "./",
   "name": "DriveVLC Cinema Stream",
   "short_name": "DriveVLC",
   "description": "VLC-inspired Google Drive season and episode cinema player with multi-track audio and subtitle support",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#06080e",
   "theme_color": "#070910",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

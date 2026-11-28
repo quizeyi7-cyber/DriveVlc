@@ -180,7 +180,16 @@ async function startServer() {
       (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '');
     const apiKey = typeof req.query.key === 'string' ? req.query.key : '';
 
-    const upstreamRes = await fetchDriveUpstream(fileId, 'GET', token, apiKey);
+    const upstreamRes = await fetchDriveUpstream(
+      fileId,
+      'GET',
+      token,
+      apiKey,
+      undefined,
+      undefined,
+      typeof req.headers.referer === 'string' ? req.headers.referer : undefined,
+      typeof req.headers.origin === 'string' ? req.headers.origin : undefined
+    );
     if (!upstreamRes || (!upstreamRes.ok && upstreamRes.status !== 206)) {
       res.status(upstreamRes?.status || 502).send('Unable to load subtitle file from Google Drive');
       return;
@@ -201,7 +210,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*all', (_req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

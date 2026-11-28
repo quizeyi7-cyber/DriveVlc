@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import Hls from 'hls.js';
-import mpegts from 'mpegts.js';
+import type Hls from 'hls.js';
+import type mpegts from 'mpegts.js';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -672,52 +672,81 @@ export const VlcCinemaPlayer: React.FC<VlcCinemaPlayerProps> = ({
       }
     );
 
-    // 1. MPEG-TS / FLV Hardware MSE Demuxer
-    if (
-      (cleanExt === 'ts' || cleanExt === 'm2ts' || cleanExt === 'mts' || cleanExt === 'flv') &&
-      mpegts.isSupported()
-    ) {
-      try {
-        const player = mpegts.createPlayer(
-          { type: cleanExt === 'flv' ? 'flv' : 'mse', isLive: false, url: streamUrl },
-          { enableWorker: true, lazyLoadMaxDuration: 180, seekType: 'range' }
-        );
-        mpegtsRef.current = player;
-        player.attachMediaElement(v);
-        player.on(mpegts.Events.ERROR, () => {
+    // 1. MPEG-TS / FLV Hardware MSE Demuxer (Lazy-loaded on demand)
+    if (cleanExt === 'ts' || cleanExt === 'm2ts' || cleanExt === 'mts' || cleanExt === 'flv') {
+      import('mpegts.js')
+        .then((mod) => {
+          if (session !== playSessionRef.current) return;
+          const mpegtsLib = mod.default;
+          if (mpegtsLib && mpegtsLib.isSupported()) {
+            const player = mpegtsLib.createPlayer(
+              { type: cleanExt === 'flv' ? 'flv' : 'mse', isLive: false, url: streamUrl },
+              { enableWorker: true, lazyLoadMaxDuration: 180, seekType: 'range' }
+            );
+            mpegtsRef.current = player;
+            player.attachMediaElement(v);
+            player.on(mpegtsLib.Events.ERROR, () => {
+              if (session !== playSessionRef.current) return;
+              switchToCloudTranscode(`Cloud HD · ${ep.ext} Transcode`);
+            });
+            player.load();
+            v.play().catch(() => showHud(false));
+            return;
+          }
+          // Fallback to native HTML5 if MSE unsupported
+          v.src = streamUrl;
+          v.load();
+          v.play().catch(() => showHud(false));
+        })
+        .catch(() => {
           if (session !== playSessionRef.current) return;
           switchToCloudTranscode(`Cloud HD · ${ep.ext} Transcode`);
         });
-        player.load();
-        v.play().catch(() => showHud(false));
-        return;
-      } catch (_) {}
+      return;
     }
 
-    // 2. HLS (.m3u8) Adaptive Multi-Audio & Subtitle Streamer
-    if (cleanExt === 'm3u8' && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-      });
-      hlsRef.current = hls;
-      hls.loadSource(streamUrl);
-      hls.attachMedia(v);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (session !== playSessionRef.current) return;
-        refreshDetectedTracks(ep);
-        v.play().catch(() => showHud(false));
-      });
-      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-        if (session === playSessionRef.current) refreshDetectedTracks(ep);
-      });
-      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
-        if (session === playSessionRef.current) refreshDetectedTracks(ep);
-      });
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (data.fatal && session === playSessionRef.current) {
-          advanceStreamFailover(ep);
-        }
-      });
+    // 2. HLS (.m3u8) Adaptive Multi-Audio & Subtitle Streamer (Lazy-loaded on demand)
+    if (cleanExt === 'm3u8') {
+      import('hls.js')
+        .then((mod) => {
+          if (session !== playSessionRef.current) return;
+          const HlsLib = mod.default;
+          if (HlsLib && HlsLib.isSupported()) {
+            const hls = new HlsLib({
+              enableWorker: true,
+            });
+            hlsRef.current = hls;
+            hls.loadSource(streamUrl);
+            hls.attachMedia(v);
+            hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+              if (session !== playSessionRef.current) return;
+              refreshDetectedTracks(ep);
+              v.play().catch(() => showHud(false));
+            });
+            hls.on(HlsLib.Events.AUDIO_TRACKS_UPDATED, () => {
+              if (session === playSessionRef.current) refreshDetectedTracks(ep);
+            });
+            hls.on(HlsLib.Events.SUBTITLE_TRACKS_UPDATED, () => {
+              if (session === playSessionRef.current) refreshDetectedTracks(ep);
+            });
+            hls.on(HlsLib.Events.ERROR, (_evt, data) => {
+              if (data.fatal && session === playSessionRef.current) {
+                advanceStreamFailover(ep);
+              }
+            });
+            return;
+          }
+          // Native Safari HLS playback
+          v.src = streamUrl;
+          v.load();
+          v.play().catch(() => showHud(false));
+        })
+        .catch(() => {
+          if (session !== playSessionRef.current) return;
+          v.src = streamUrl;
+          v.load();
+          v.play().catch(() => showHud(false));
+        });
       return;
     }
 

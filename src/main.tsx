@@ -7,10 +7,9 @@ declare global {
   interface Window {
     __DRIVEVLC_MOUNTED__?: boolean;
     __DRIVEVLC_ROOT__?: Root;
+    __showBootError?: (msg: string) => void;
   }
 }
-
-window.__DRIVEVLC_MOUNTED__ = true;
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -71,10 +70,17 @@ class AppErrorBoundary extends React.Component<
 
 const container = document.getElementById('root');
 if (container && !window.__DRIVEVLC_ROOT__) {
-  window.__DRIVEVLC_ROOT__ = createRoot(container);
-  window.__DRIVEVLC_ROOT__.render(
-    <AppErrorBoundary>
-      <App />
-    </AppErrorBoundary>
-  );
+  try {
+    window.__DRIVEVLC_ROOT__ = createRoot(container);
+    window.__DRIVEVLC_ROOT__.render(
+      <AppErrorBoundary>
+        <App />
+      </AppErrorBoundary>
+    );
+    window.__DRIVEVLC_MOUNTED__ = true;
+  } catch (err) {
+    if (window.__showBootError) {
+      window.__showBootError(err instanceof Error ? err.message : 'Failed to mount player');
+    }
+  }
 }
