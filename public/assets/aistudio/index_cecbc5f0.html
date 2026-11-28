@@ -1,0 +1,3637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070910" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DriveVLC" />
+  <title>DriveVLC — Cinema Stream</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23090d16'/%3E%3Cpath d='M16 45h32l4 8H12l4-8z' fill='%23e65100'/%3E%3Cpath d='M30 10c1-1.5 3-1.5 4 0l11 36c-8 2-18 2-26 0l11-36z' fill='%23ff7a00'/%3E%3Cpath d='M27 20c3 .8 7 .8 10 0l2 7c-4.5 1-9.5 1-14 0l2-7zm-4 13c5 1 13 1 18 0l2 7c-7 1.5-15 1.5-22 0l2-7z' fill='%23fff'/%3E%3C/svg%3E" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js" async defer></script>
+  <style>
+    :root {
+      --bg: #06080e;
+      --surface: #0d121d;
+      --surface-2: #141c2c;
+      --surface-3: #1c263b;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --vlc: #ff7a00;
+      --vlc-light: #ffa040;
+      --vlc-glow: rgba(255, 122, 0, 0.3);
+      --yt-red: #ff3b30;
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --danger: #f87171;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      min-height: 100dvh;
+      background: radial-gradient(circle at 86% -4%, #17233d 0%, var(--bg) 48%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    body { padding-bottom: calc(44px + env(safe-area-inset-bottom)); }
+    body.no-scroll { overflow: hidden; }
+
+    /* Vector Icons */
+    .ico {
+      width: 16px; height: 16px; flex-shrink: 0;
+      stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+      fill: none; display: inline-block; vertical-align: middle;
+    }
+    .ico-sm { width: 14px; height: 14px; }
+    .ico-lg { width: 22px; height: 22px; }
+    @keyframes spin360 { to { transform: rotate(360deg); } }
+    .spinning { animation: spin360 0.85s linear infinite; }
+
+    /* Sticky Top Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+      background: rgba(6, 8, 14, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+    .cone-emblem {
+      width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+      background: linear-gradient(155deg, #1d263b 0%, #0d121d 100%);
+      border: 1px solid rgba(255, 122, 0, 0.42);
+      display: grid; place-items: center;
+      box-shadow: 0 4px 14px var(--vlc-glow);
+    }
+    .brand-text { min-width: 0; }
+    .brand-title {
+      font-weight: 800; font-size: 15.5px; letter-spacing: -0.3px; line-height: 1.15;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .brand-sub {
+      font-size: 11px; color: var(--muted); font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px;
+    }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    /* Unified Premium Buttons */
+    .btn {
+      min-height: 38px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 0 12px; border-radius: 11px;
+      border: 1px solid var(--border);
+      background: linear-gradient(180deg, #1b2438, #121826);
+      color: var(--text);
+      font-size: 12.5px; font-weight: 600;
+      white-space: nowrap; user-select: none; cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .btn:hover { border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.4; pointer-events: none; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #ff961f 0%, #ff6a00 55%, #e65100 100%);
+      border: 1px solid rgba(255, 190, 110, 0.35);
+      color: #fff; font-weight: 700;
+      box-shadow: 0 5px 15px var(--vlc-glow);
+    }
+    .btn-google { background: #ffffff; color: #0f172a; border: 1px solid #fff; font-weight: 700; }
+    .btn-connected {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+    }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--vlc); flex-shrink: 0; }
+    .btn-connected .status-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .btn-square { width: 38px; padding: 0; flex-shrink: 0; }
+    .btn-sm { min-height: 34px; padding: 0 10px; font-size: 12px; border-radius: 10px; }
+
+    .container { max-width: 1140px; margin: 0 auto; padding: 10px 12px 0; }
+
+    /* Non-Overlapping Banners */
+    .banner {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      border-radius: 14px; padding: 10px 12px; margin-bottom: 10px;
+    }
+    .banner.visible { display: flex; }
+    .install-banner {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), #111827);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .reauth-banner {
+      background: linear-gradient(135deg, rgba(255, 122, 0, 0.2), #151b2a);
+      border: 1px solid rgba(255, 122, 0, 0.5);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(13, 18, 29, 0.96);
+      border: 1px solid rgba(255, 122, 0, 0.45);
+      color: #fff; padding: 9px 16px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 600; z-index: 200;
+      opacity: 0; pointer-events: none; transition: 0.2s ease;
+      max-width: 92vw; text-align: center;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* =====================================================
+       UNIVERSAL VLC + CLOUD HD MULTI-ENGINE PLAYER STAGE
+    ===================================================== */
+    .player-shell {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; overflow: hidden; margin-bottom: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .player-shell.theater {
+      position: fixed; inset: 0; z-index: 90; border-radius: 0; margin: 0;
+      display: flex; flex-direction: column; background: #000;
+      width: 100vw; height: 100dvh;
+    }
+
+    .video-stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+      touch-action: none;
+    }
+    .player-shell.theater .video-stage {
+      flex: 1; min-height: 0; aspect-ratio: auto; width: 100% !important; height: auto !important;
+      background: #000;
+    }
+    .video-stage:fullscreen,
+    .video-stage:-webkit-full-screen {
+      flex: 1; aspect-ratio: auto; width: 100vw !important; height: 100dvh !important;
+      background: #000;
+    }
+
+    #nativeVideo {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
+      background: #000; object-fit: contain; transition: transform 0.2s ease;
+      pointer-events: none;
+    }
+    .video-stage.ratio-fill #nativeVideo { object-fit: cover; }
+    .video-stage.ratio-stretch #nativeVideo { object-fit: fill; }
+    .video-stage.ratio-cinema #nativeVideo { transform: scale(1.33, 1); }
+    .video-stage.ratio-classic #nativeVideo { transform: scale(0.84, 1); }
+
+    /* Guarantee browser native controls NEVER show */
+    #nativeVideo::-webkit-media-controls,
+    #nativeVideo::-webkit-media-controls-enclosure,
+    #nativeVideo::-webkit-media-controls-panel { display: none !important; opacity: 0 !important; }
+
+    .dimmer-overlay {
+      position: absolute; inset: 0; background: #000; opacity: 0;
+      pointer-events: none; z-index: 5; transition: opacity 0.15s;
+    }
+    .buffering-spinner {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 3.5px solid rgba(255, 255, 255, 0.18);
+      border-top-color: var(--vlc);
+      animation: spin360 0.75s linear infinite;
+      z-index: 15; display: none; pointer-events: none;
+    }
+    .buffering-spinner.visible { display: block; }
+
+    /* Touch Gesture Surface */
+    .gesture-layer { position: absolute; inset: 0; z-index: 10; }
+
+    /* Double-Tap ±10s Ripple Indicators */
+    .dt-ripple {
+      position: absolute; top: 0; bottom: 0; width: 42%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      background: radial-gradient(circle, rgba(255, 122, 0, 0.36), transparent 72%);
+      color: #fff; font-weight: 800; font-size: 14px;
+      opacity: 0; pointer-events: none; z-index: 16; transition: opacity 0.16s ease;
+    }
+    .dt-ripple.left { left: 0; border-radius: 0 50% 50% 0; }
+    .dt-ripple.right { right: 0; border-radius: 50% 0 0 50%; }
+    .dt-ripple.show { opacity: 1; }
+
+    /* VLC Vertical Swipe Meters */
+    .side-meter {
+      position: absolute; top: 50%; transform: translateY(-50%);
+      width: 34px; padding: 10px 0; border-radius: 99px;
+      background: rgba(8, 12, 22, 0.86); border: 1px solid rgba(255, 255, 255, 0.16);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      z-index: 18; opacity: 0; pointer-events: none; transition: opacity 0.15s;
+    }
+    .side-meter.left { left: 16px; }
+    .side-meter.right { right: 16px; }
+    .side-meter.show { opacity: 1; }
+    .meter-track {
+      width: 5px; height: 92px; border-radius: 99px;
+      background: rgba(255, 255, 255, 0.22); overflow: hidden;
+      display: flex; flex-direction: column; justify-content: flex-end;
+    }
+    .meter-fill { width: 100%; height: 100%; background: var(--vlc); border-radius: 99px; }
+    .meter-val { font-size: 10px; font-weight: 700; color: #fff; }
+
+    .gesture-osd {
+      position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+      background: rgba(8, 12, 22, 0.92); border: 1px solid rgba(255, 122, 0, 0.55);
+      color: #fff; padding: 7px 14px; border-radius: 99px;
+      font-size: 13px; font-weight: 700; z-index: 19;
+      opacity: 0; pointer-events: none; transition: opacity 0.15s; white-space: nowrap;
+    }
+    .gesture-osd.visible { opacity: 1; }
+
+    /* VLC Screen Lock Overlay */
+    .lock-overlay { position: absolute; inset: 0; z-index: 40; display: none; }
+    .lock-overlay.active { display: block; }
+    .unlock-pill {
+      position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
+      min-height: 38px; padding: 0 14px; border-radius: 99px;
+      background: rgba(13, 18, 29, 0.94); border: 1.5px solid var(--vlc);
+      color: #fff; font-size: 12.5px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+      opacity: 0; transition: opacity 0.2s ease;
+    }
+    .unlock-pill.visible { opacity: 1; }
+
+    /* Codec / Playback Error Overlay & Universal Cloud HD Transcode Stage */
+    .stage-error {
+      position: absolute; inset: 0; z-index: 32;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 18px;
+      background: rgba(6, 8, 14, 0.94);
+    }
+    .stage-error.visible { display: flex; }
+
+    /* Non-Intrusive AC-3 / DTS Audio Track Helper Banner */
+    .audio-codec-banner {
+      position: absolute; top: max(48px, calc(env(safe-area-inset-top) + 42px)); left: 50%;
+      transform: translateX(-50%);
+      z-index: 28; display: none; align-items: center; gap: 8px;
+      background: rgba(13, 18, 29, 0.94);
+      border: 1px solid rgba(255, 122, 0, 0.65);
+      border-radius: 999px; padding: 6px 10px 6px 13px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+      max-width: 94%; white-space: nowrap;
+    }
+    .audio-codec-banner.visible { display: inline-flex; }
+    .audio-codec-text {
+      font-size: 11.5px; font-weight: 700; color: #f8fafc;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* In-Stage Cloud HD Transcode Engine (HEVC / 10-bit / AC-3 / DTS / MKV / AVI Compatible) */
+    .cloud-transcode-wrap {
+      position: absolute; inset: 0; z-index: 26;
+      display: none; flex-direction: column;
+      background: #000;
+    }
+    .cloud-transcode-wrap.active { display: flex; }
+    #cloudTranscodeFrame {
+      width: 100%; height: 100%; border: 0; flex: 1; background: #000;
+    }
+    .cloud-hud-bar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 29;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+      background: linear-gradient(180deg, rgba(6, 8, 14, 0.92) 0%, rgba(6, 8, 14, 0.55) 75%, transparent 100%);
+      transition: opacity 0.22s ease;
+    }
+    .cloud-hud-bar.idle { opacity: 0; pointer-events: none; }
+    .cloud-transcode-wrap:hover .cloud-hud-bar.idle { opacity: 1; pointer-events: auto; }
+    .cloud-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 999px;
+      background: rgba(255, 122, 0, 0.22); border: 1px solid rgba(255, 122, 0, 0.6);
+      color: var(--vlc-light); font-size: 11px; font-weight: 800;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%;
+    }
+    .cloud-hud-actions {
+      display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+    }
+
+    /* Custom VLC HUD — Identical in Normal, Theater & Fullscreen */
+    .vlc-hud {
+      position: absolute; inset: 0; z-index: 25;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: linear-gradient(180deg, rgba(0,0,0,0.82) 0%, transparent 28%, transparent 58%, rgba(0,0,0,0.92) 100%);
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
+    }
+    .vlc-hud.visible { opacity: 1; pointer-events: auto; }
+
+    .hud-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hud-title {
+      font-size: 13.5px; font-weight: 700; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.9); flex: 1; min-width: 0;
+    }
+    .hud-icon-btn {
+      width: 34px; height: 34px; border-radius: 9px; border: 0;
+      background: rgba(15, 23, 42, 0.78); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .hud-icon-btn:active { transform: scale(0.92); background: rgba(255, 122, 0, 0.55); }
+
+    .hud-center { display: flex; align-items: center; justify-content: center; gap: 18px; }
+    .hud-skip-btn {
+      width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(10, 14, 24, 0.72); color: #fff;
+      display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+    }
+    .hud-play-btn {
+      width: 58px; height: 58px; border-radius: 50%; border: 0;
+      background: linear-gradient(135deg, #ff961f, #ff5e00);
+      color: #fff; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+      box-shadow: 0 6px 24px rgba(255, 122, 0, 0.52);
+    }
+    .hud-play-btn:active, .hud-skip-btn:active { transform: scale(0.92); }
+
+    /* Timeline Scrubber & Live Frame Thumbnail Preview */
+    .hud-bottom { display: flex; flex-direction: column; gap: 5px; position: relative; }
+
+    .timeline-preview {
+      position: absolute; bottom: 52px; left: 0; transform: translateX(-50%);
+      width: 148px; border-radius: 10px; overflow: hidden;
+      background: #090d16; border: 1.5px solid var(--vlc);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.85);
+      opacity: 0; pointer-events: none; transition: opacity 0.12s ease;
+      z-index: 30;
+    }
+    .timeline-preview.show { opacity: 1; }
+    .preview-media { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+    .preview-media img, .preview-media video {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    }
+    .preview-time {
+      text-align: center; font-size: 11px; font-weight: 800; padding: 3px 6px;
+      background: #0b101b; color: #fff; font-variant-numeric: tabular-nums;
+    }
+
+    .seek-wrap {
+      position: relative; height: 26px; display: flex; align-items: center; cursor: pointer;
+      touch-action: none;
+    }
+    .seek-track {
+      position: relative; width: 100%; height: 5px; border-radius: 99px;
+      background: rgba(255, 255, 255, 0.28); overflow: hidden;
+    }
+    .seek-buffered { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: rgba(255, 255, 255, 0.42); }
+    .seek-progress { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #ff7a00, #ffb347); }
+    .seek-thumb {
+      position: absolute; left: 0%; top: 50%; transform: translate(-50%, -50%);
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #fff; border: 3px solid var(--vlc);
+      box-shadow: 0 0 10px rgba(255, 122, 0, 0.85); pointer-events: none;
+    }
+
+    .hud-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+    .hud-time {
+      font-size: 11.5px; font-weight: 700; color: #f8fafc;
+      font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .hud-right-tools { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .hud-pill-btn {
+      height: 28px; padding: 0 7px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(15, 23, 42, 0.82); color: #fff;
+      font-size: 10.5px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    .hud-pill-btn.active-mode {
+      border-color: rgba(255, 122, 0, 0.65);
+      background: rgba(255, 122, 0, 0.24);
+      color: var(--vlc-light);
+    }
+
+    .empty-stage {
+      position: absolute; inset: 0; z-index: 30;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 18px;
+      background: radial-gradient(circle at center, #162036 0%, #06080e 100%);
+    }
+
+    /* VLC Deck Below Stage */
+    .vlc-deck {
+      padding: 11px 13px; background: #0f1523;
+      border-top: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .now-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .now-info { min-width: 0; flex: 1 1 210px; }
+    .now-title { font-size: 14.5px; font-weight: 700; line-height: 1.3; }
+    .now-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+    .transport-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .vlc-controls {
+      display: flex; align-items: center; gap: 7px;
+      overflow-x: auto; padding-bottom: 2px; scrollbar-width: none;
+    }
+    .vlc-controls::-webkit-scrollbar { display: none; }
+    .chip-btn {
+      min-height: 35px; flex-shrink: 0; padding: 0 11px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); font-size: 12px; font-weight: 600;
+      white-space: nowrap; user-select: none; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .chip-btn:active { transform: scale(0.96); }
+    .chip-btn.active { border-color: rgba(255, 122, 0, 0.65); color: var(--vlc-light); background: rgba(255, 122, 0, 0.15); }
+    .chip-btn.watched-on { border-color: rgba(34, 197, 94, 0.55); color: var(--green); background: rgba(34, 197, 94, 0.14); }
+
+    /* =====================================================
+       YOUTUBE-STYLE CONTINUE WATCHING SHELF
+    ===================================================== */
+    .yt-section { display: none; margin-bottom: 14px; }
+    .yt-section.visible { display: block; }
+    .yt-sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; padding: 0 2px; }
+    .yt-sec-title { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 7px; }
+    .yt-rail { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .yt-rail::-webkit-scrollbar { display: none; }
+    .yt-rail-card {
+      flex: 0 0 212px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 13px; overflow: hidden; cursor: pointer;
+    }
+    .yt-rail-card:active { transform: scale(0.98); }
+    .yt-thumb-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #0a0f1c; overflow: hidden; }
+    .yt-thumb-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .yt-time-pill {
+      position: absolute; bottom: 7px; right: 7px;
+      background: rgba(6, 8, 14, 0.9); color: #fff;
+      font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .yt-bar-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3.5px; background: rgba(255, 255, 255, 0.25); }
+    .yt-bar-fill { height: 100%; background: var(--yt-red); }
+    .yt-rail-body { padding: 8px 9px; }
+    .yt-rail-title { font-size: 12.5px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .yt-rail-sub { font-size: 11px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Library Explorer */
+    .nav-panel { display: flex; flex-direction: column; gap: 9px; margin-bottom: 12px; }
+    .show-tabs, .status-pills, .season-strip { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; }
+    .show-tabs::-webkit-scrollbar, .status-pills::-webkit-scrollbar, .season-strip::-webkit-scrollbar { display: none; }
+
+    .show-tab {
+      min-height: 38px; padding: 0 13px; border-radius: 11px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-size: 13px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .show-tab.active {
+      background: linear-gradient(135deg, #ff9100, #ff6200); color: #fff; border-color: transparent;
+      box-shadow: 0 4px 14px var(--vlc-glow);
+    }
+
+    .filter-bar { display: flex; gap: 7px; flex-wrap: wrap; }
+    .search-box { position: relative; flex: 1; min-width: 160px; display: flex; align-items: center; }
+    .search-box .ico-left { position: absolute; left: 11px; color: var(--muted); pointer-events: none; }
+    .search-input {
+      width: 100%; min-height: 38px; padding: 0 34px 0 34px; border-radius: 11px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); font-size: 13px; outline: none;
+    }
+    .search-input:focus { border-color: var(--vlc); }
+    .search-clear {
+      position: absolute; right: 5px; width: 28px; height: 28px; border-radius: 8px;
+      border: 0; background: var(--surface-2); color: var(--muted);
+      display: none; place-items: center; cursor: pointer;
+    }
+    .search-clear.visible { display: grid; }
+
+    .status-chip {
+      min-height: 32px; padding: 0 11px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    }
+    .status-chip.active { background: rgba(255, 122, 0, 0.16); border-color: rgba(255, 122, 0, 0.55); color: var(--vlc-light); }
+
+    .season-pill {
+      min-height: 35px; flex-shrink: 0; padding: 0 12px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .season-pill.active { background: rgba(56, 189, 248, 0.15); border-color: var(--cyan); color: var(--cyan); }
+
+    /* Episode Grid */
+    .ep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+    .ep-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; cursor: pointer;
+      display: flex; flex-direction: column;
+      content-visibility: auto; contain-intrinsic-size: 215px;
+    }
+    .ep-card:active { transform: scale(0.985); }
+    .ep-card.playing { border-color: var(--vlc); box-shadow: 0 0 0 1px var(--vlc); }
+    .ep-card.watched { opacity: 0.84; }
+
+    .ep-thumb {
+      position: relative; width: 100%; aspect-ratio: 16 / 9;
+      background: linear-gradient(135deg, #161f33, #0a0f1c); overflow: hidden;
+    }
+    .ep-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.2s; }
+    .ep-thumb-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 122, 0, 0.4); }
+    .ep-thumb-badge {
+      position: absolute; top: 7px; right: 7px;
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+      background: rgba(6, 8, 14, 0.85); color: var(--cyan);
+    }
+    .ep-thumb-badge.playing-badge { background: var(--vlc); color: #fff; }
+    .ep-thumb-badge.watched-badge { background: rgba(34, 197, 94, 0.9); color: #052e16; }
+    .ep-thumb-qual {
+      position: absolute; top: 7px; left: 7px;
+      font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px;
+      background: rgba(6, 8, 14, 0.84); color: var(--vlc-light);
+      border: 1px solid rgba(255, 122, 0, 0.35);
+    }
+    .ep-thumb-dur {
+      position: absolute; bottom: 7px; right: 7px;
+      font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px;
+      background: rgba(6, 8, 14, 0.86); color: #fff; font-variant-numeric: tabular-nums;
+    }
+    .ep-thumb-seed {
+      position: absolute; bottom: 7px; left: 7px;
+      font-size: 9.5px; font-weight: 700; padding: 2px 5px; border-radius: 5px;
+      background: rgba(6, 8, 14, 0.78); color: #cbd5e1;
+    }
+    .ep-progress { position: absolute; bottom: 0; left: 0; height: 3.5px; background: var(--yt-red); }
+
+    .ep-body { padding: 9px 10px; display: flex; flex-direction: column; gap: 3px; }
+    .ep-title { font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+    .ep-raw { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ep-meta-line { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Modals & YouTube History Rows */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 0, 0.82);
+      display: none; align-items: center; justify-content: center; padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 500px; max-height: 88dvh; overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: 18px; padding: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .modal-head h3 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+
+    .yt-date-group {
+      font-size: 12px; font-weight: 800; color: var(--vlc-light);
+      text-transform: uppercase; letter-spacing: 0.5px; margin: 12px 0 7px;
+    }
+    .yt-hist-row {
+      display: flex; gap: 10px; align-items: flex-start;
+      padding: 8px; border-radius: 12px; background: var(--surface-2);
+      border: 1px solid var(--border); margin-bottom: 8px; cursor: pointer;
+    }
+    .yt-hist-row:hover { border-color: rgba(255, 122, 0, 0.45); }
+    .yt-hist-thumb {
+      position: relative; width: 132px; flex-shrink: 0; aspect-ratio: 16 / 9;
+      border-radius: 8px; overflow: hidden; background: #090d16;
+    }
+    .yt-hist-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .yt-hist-info { flex: 1; min-width: 0; }
+    .yt-hist-title { font-size: 13px; font-weight: 700; line-height: 1.3; }
+    .yt-hist-meta { font-size: 11px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .yt-hist-del {
+      width: 28px; height: 28px; border-radius: 8px; border: 0; flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.06); color: var(--muted);
+      display: grid; place-items: center; cursor: pointer;
+    }
+    .yt-hist-del:hover { color: var(--danger); background: rgba(248, 113, 113, 0.14); }
+
+    .auth-box, .folder-browser {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 13px; padding: 12px; margin-bottom: 13px;
+    }
+    .folder-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 9px; border-radius: 9px; background: var(--surface);
+      border: 1px solid var(--border); margin-top: 6px;
+    }
+    .folder-name {
+      display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600;
+      min-width: 0; flex: 1; cursor: pointer;
+    }
+    .folder-name span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .input-group { display: flex; gap: 6px; }
+    .field input {
+      width: 100%; min-height: 40px; padding: 0 12px; border-radius: 11px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); font-size: 13px; outline: none;
+    }
+    .field input:focus { border-color: var(--vlc); }
+
+    /* Android Portrait & Compact Screen Optimizations */
+    @media (max-width: 480px) {
+      .topbar { padding-left: 10px; padding-right: 10px; gap: 6px; }
+      .brand-sub { display: none; }
+      .brand-title { font-size: 14.5px; }
+      .cone-emblem { width: 34px; height: 34px; }
+      .top-actions { gap: 5px; }
+      .btn { min-height: 36px; padding: 0 9px; font-size: 12px; }
+      .btn-square { width: 36px; }
+      .transport-bar { width: 100%; }
+      .transport-bar .btn { flex: 1; padding: 0 6px; font-size: 11.5px; }
+      .ep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .ep-title { font-size: 12.5px; }
+      .ep-body { padding: 8px 9px; }
+      .yt-hist-thumb { width: 112px; }
+      .container { padding: 8px 10px 0; }
+
+      /* Compact Portrait HUD so controls never overlap inside 16:9 stage */
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .vlc-hud {
+        padding: 8px 10px;
+      }
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .hud-center {
+        gap: 12px;
+      }
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .hud-play-btn {
+        width: 46px; height: 46px;
+      }
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .hud-skip-btn {
+        width: 36px; height: 36px;
+      }
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .timeline-preview {
+        width: 124px; bottom: 48px;
+      }
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .side-meter {
+        width: 30px; padding: 7px 0;
+      }
+      .video-stage:not(:fullscreen):not(:-webkit-full-screen) .meter-track {
+        height: 64px;
+      }
+      .hud-time { font-size: 11px; }
+      .hud-pill-btn { height: 26px; padding: 0 6px; font-size: 10px; }
+    }
+
+    /* Android Landscape Theater & Fullscreen Optimizations */
+    @media (max-height: 520px) and (orientation: landscape) {
+      .player-shell.theater .vlc-deck { display: none; }
+      .vlc-hud {
+        padding: max(10px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+      }
+    }
+
+    @media (max-width: 345px) {
+      .ep-grid { grid-template-columns: 1fr; }
+      .hud-right-tools { gap: 3px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="cone-emblem" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 64 64" fill="none">
+          <defs>
+            <linearGradient id="coneBody" x1="18" y1="8" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFC670"/>
+              <stop offset="48%" stop-color="#FF7A00"/>
+              <stop offset="100%" stop-color="#D84315"/>
+            </linearGradient>
+            <linearGradient id="coneBase" x1="12" y1="44" x2="52" y2="55" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFA726"/>
+              <stop offset="100%" stop-color="#BF360C"/>
+            </linearGradient>
+          </defs>
+          <path d="M16 45H48L52.5 52.5C53.2 53.8 52.2 55 50.8 55H13.2C11.8 55 10.8 53.8 11.5 52.5L16 45Z" fill="url(#coneBase)"/>
+          <path d="M29.8 9.5C30.8 7.8 33.2 7.8 34.2 9.5L45.5 46.5C36.8 48.6 27.2 48.6 18.5 46.5L29.8 9.5Z" fill="url(#coneBody)"/>
+          <path d="M26.8 19.5C30.2 20.4 33.8 20.4 37.2 19.5L39.4 26.8C34.5 27.9 29.5 27.9 24.6 26.8L26.8 19.5Z" fill="#F8FAFC"/>
+          <path d="M22.5 33.2C28.8 34.6 35.2 34.6 41.5 33.2L43.7 40.5C36 42.1 28 42.1 20.3 40.5L22.5 33.2Z" fill="#F8FAFC"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title">DriveVLC</div>
+        <div class="brand-sub" id="syncStatus">Ready</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button type="button" class="btn" id="accountBtn" title="Google Drive Account">
+        <span class="status-dot"></span>
+        <span id="accountBtnLabel">Connect</span>
+      </button>
+
+      <button type="button" class="btn btn-square" id="historyBtn" title="Watch History" aria-label="Watch History">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </button>
+
+      <button type="button" class="btn btn-square" id="syncBtn" title="Sync Drive" aria-label="Sync Drive">
+        <svg class="ico" id="syncIcon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </button>
+
+      <button type="button" class="btn btn-square" id="settingsBtn" title="Settings" aria-label="Settings">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.13H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Dismissible Home Screen Install Banner -->
+    <section class="banner install-banner" id="installBanner">
+      <div style="min-width:0; flex:1;">
+        <div style="font-size:13px; font-weight:700;">Install DriveVLC App</div>
+        <div style="font-size:11px; color:var(--muted); margin-top:1px;">Add to Home Screen for standalone cinema playback</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+        <button type="button" class="btn btn-primary btn-sm" id="installBtn">Install</button>
+        <button type="button" class="btn btn-square btn-sm" id="dismissInstallBtn" aria-label="Dismiss">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- 1-Tap Session Refresh Banner -->
+    <section class="banner reauth-banner" id="reauthBanner">
+      <div style="min-width:0; flex:1;">
+        <div style="font-size:12.5px; font-weight:700; color:var(--vlc-light);">Google Drive Session Expired</div>
+        <div style="font-size:11px; color:var(--muted);">Tap once to resume streaming private videos</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="reauthBtn">Resume Access</button>
+    </section>
+
+    <!-- ===================================================
+         UNIVERSAL VLC + CLOUD HD MULTI-ENGINE CINEMA PLAYER
+    =================================================== -->
+    <section class="player-shell" id="playerShell">
+      <div class="video-stage" id="videoStage">
+        <div class="dimmer-overlay" id="dimmerOverlay"></div>
+        <div class="buffering-spinner" id="bufferingSpinner"></div>
+
+        <video id="nativeVideo" playsinline preload="auto" controlsList="nodownload noplaybackrate"></video>
+
+        <!-- Touch Gesture Capture Surface -->
+        <div class="gesture-layer" id="gestureLayer"></div>
+
+        <!-- Double-Tap ±10s Indicators -->
+        <div class="dt-ripple left" id="dtLeft">
+          <svg class="ico ico-lg" viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+          <span id="dtLeftTxt">-10s</span>
+        </div>
+        <div class="dt-ripple right" id="dtRight">
+          <svg class="ico ico-lg" viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+          <span id="dtRightTxt">+10s</span>
+        </div>
+
+        <!-- VLC Vertical Swipe Meters -->
+        <div class="side-meter left" id="meterBrightness">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+          <div class="meter-track"><div class="meter-fill" id="meterBrightFill"></div></div>
+          <span class="meter-val" id="meterBrightVal">100%</span>
+        </div>
+        <div class="side-meter right" id="meterVolume">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          <div class="meter-track"><div class="meter-fill" id="meterVolFill"></div></div>
+          <span class="meter-val" id="meterVolVal">100%</span>
+        </div>
+
+        <div class="gesture-osd" id="gestureOsd">Seeking</div>
+
+        <!-- AC-3 / DTS Audio Track Helper Banner -->
+        <div class="audio-codec-banner" id="audioCodecBanner">
+          <span class="audio-codec-text" id="audioCodecText">AC-3/DTS audio silent?</span>
+          <button type="button" class="btn btn-primary btn-sm" id="audioSwitchCloudBtn" style="min-height:26px; padding:0 9px; font-size:11px;">Cloud HD Audio</button>
+          <button type="button" class="btn btn-sm" id="audioOpenVlcBtn" style="min-height:26px; padding:0 8px; font-size:11px;">VLC</button>
+          <button type="button" class="btn btn-square btn-sm" id="audioDismissBtn" style="width:24px; min-height:24px;" aria-label="Dismiss">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <!-- In-Stage Cloud HD Transcode Engine (Universal HEVC / 10-bit / AC-3 / DTS / MKV / AVI Player) -->
+        <div class="cloud-transcode-wrap" id="cloudTranscodeWrap">
+          <div class="cloud-hud-bar" id="cloudHudBar">
+            <span class="cloud-badge" id="cloudBadgeLabel">Cloud HD Decoder (HEVC/AC-3)</span>
+            <div class="cloud-hud-actions">
+              <button type="button" class="hud-pill-btn" id="cloudPrevBtn" title="Previous Episode">Prev</button>
+              <button type="button" class="hud-pill-btn" id="cloudNextBtn" title="Next Episode">Next</button>
+              <button type="button" class="hud-pill-btn" id="cloudTryNativeBtn" title="Switch to Native VLC Engine">Native</button>
+              <button type="button" class="hud-pill-btn active-mode" id="cloudOpenVlcBtn" title="Open in Android VLC App">VLC App</button>
+              <button type="button" class="hud-icon-btn" id="cloudFsBtn" style="width:28px;height:28px;background:var(--vlc);" title="Fullscreen">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+              </button>
+            </div>
+          </div>
+          <iframe id="cloudTranscodeFrame" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+        </div>
+
+        <!-- Screen Lock Overlay -->
+        <div class="lock-overlay" id="lockOverlay">
+          <button type="button" class="unlock-pill" id="unlockBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            <span>Tap to Unlock</span>
+          </button>
+        </div>
+
+        <!-- In-Stage Playback Error Overlay -->
+        <div class="stage-error" id="stageError">
+          <p id="stageErrorTitle" style="font-size:15px; font-weight:700; margin-bottom:5px;">Stream Issue</p>
+          <p id="stageErrorSub" style="font-size:12px; color:var(--muted); max-width:340px; margin-bottom:13px; line-height:1.45;"></p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+            <button type="button" class="btn btn-primary btn-sm" id="errorCloudBtn">Play via Cloud HD</button>
+            <button type="button" class="btn btn-sm" id="errorRetryBtn">Retry Native</button>
+            <button type="button" class="btn btn-sm" id="errorVlcBtn">Open in VLC App</button>
+          </div>
+        </div>
+
+        <!-- Custom VLC HUD (Always Attached Inside videoStage for Fullscreen!) -->
+        <div class="vlc-hud" id="vlcHud">
+          <div class="hud-top">
+            <div class="hud-title" id="hudTitle">—</div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="hud-icon-btn" id="hudLockBtn" title="Lock Screen">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </button>
+              <button type="button" class="hud-icon-btn" id="hudPipBtn" title="Picture-in-Picture">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><rect x="12" y="9" width="8" height="6" rx="1" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="hud-icon-btn" id="hudRotateBtn" title="Rotate Orientation">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="hud-center">
+            <button type="button" class="hud-skip-btn" id="hudPrevBtn" aria-label="Previous Episode">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+            </button>
+            <button type="button" class="hud-skip-btn" id="hudRewBtn" aria-label="Rewind 10 seconds">
+              <svg class="ico" viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+            </button>
+            <button type="button" class="hud-play-btn" id="hudPlayBtn" aria-label="Play or Pause">
+              <svg class="ico ico-lg" id="hudPlayIcon" viewBox="0 0 24 24" style="fill:currentColor;"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </button>
+            <button type="button" class="hud-skip-btn" id="hudFwdBtn" aria-label="Forward 10 seconds">
+              <svg class="ico" viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+            </button>
+            <button type="button" class="hud-skip-btn" id="hudNextBtn" aria-label="Next Episode">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+            </button>
+          </div>
+
+          <div class="hud-bottom">
+            <div class="timeline-preview" id="timelinePreview">
+              <div class="preview-media">
+                <img id="thumbFallbackImg" alt="" referrerpolicy="no-referrer" />
+                <video id="thumbVideo" muted playsinline preload="none"></video>
+              </div>
+              <div class="preview-time" id="thumbTime">0:00</div>
+            </div>
+
+            <div class="seek-wrap" id="seekWrap">
+              <div class="seek-track">
+                <div class="seek-buffered" id="seekBuffered"></div>
+                <div class="seek-progress" id="seekProgress"></div>
+              </div>
+              <div class="seek-thumb" id="seekThumb"></div>
+            </div>
+
+            <div class="hud-meta-row">
+              <div class="hud-time" id="hudTimeToggle" title="Tap to toggle remaining time">
+                <span id="timeCurrent">0:00</span> / <span id="timeTotal">0:00</span>
+              </div>
+              <div class="hud-right-tools">
+                <button type="button" class="hud-pill-btn" id="hudEngineBtn" title="Switch Native / Cloud HD Decoder">Native HD</button>
+                <button type="button" class="hud-pill-btn" id="hudSpeedBtn">1x</button>
+                <button type="button" class="hud-pill-btn" id="hudAspectBtn">Fit</button>
+                <button type="button" class="hud-icon-btn" id="hudMuteBtn" style="width:28px;height:28px;" title="Mute">
+                  <svg class="ico ico-sm" id="hudMuteIcon" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                </button>
+                <button type="button" class="hud-icon-btn" id="hudFsBtn" style="width:30px;height:30px;background:var(--vlc);" title="Fullscreen">
+                  <svg class="ico ico-sm" id="hudFsIcon" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty Stage -->
+        <div class="empty-stage" id="emptyStage">
+          <svg width="52" height="52" viewBox="0 0 64 64" fill="none" style="margin-bottom:8px;">
+            <path d="M16 45H48L52.5 52.5C53.2 53.8 52.2 55 50.8 55H13.2C11.8 55 10.8 53.8 11.5 52.5L16 45Z" fill="#D84315"/>
+            <path d="M29.8 9.5C30.8 7.8 33.2 7.8 34.2 9.5L45.5 46.5C36.8 48.6 27.2 48.6 18.5 46.5L29.8 9.5Z" fill="#FF7A00"/>
+            <path d="M26.8 19.5C30.2 20.4 33.8 20.4 37.2 19.5L39.4 26.8C34.5 27.9 29.5 27.9 24.6 26.8L26.8 19.5Z" fill="#fff"/>
+            <path d="M22.5 33.2C28.8 34.6 35.2 34.6 41.5 33.2L43.7 40.5C36 42.1 28 42.1 20.3 40.5L22.5 33.2Z" fill="#fff"/>
+          </svg>
+          <p style="font-weight:700; font-size:15px; margin-bottom:4px;" id="emptyStageTitle">Connect Google Drive to Stream</p>
+          <p style="font-size:12px; color:var(--muted); max-width:310px; margin-bottom:12px;" id="emptyStageSub">
+            Sign in with your Google account to read private folders or enter an API key for public folders.
+          </p>
+          <button type="button" class="btn btn-primary btn-sm" id="emptyActionBtn">Connect Google Drive</button>
+        </div>
+      </div>
+
+      <!-- VLC Deck Below Stage -->
+      <div class="vlc-deck">
+        <div class="now-row">
+          <div class="now-info">
+            <div class="now-title" id="nowTitle">No video selected</div>
+            <div class="now-meta" id="nowMeta">All-format VLC + Cloud HD decoder (HEVC/AC-3/MKV/MP4/TS), ±10s double-tap &amp; exact resume</div>
+          </div>
+          <div class="transport-bar">
+            <button type="button" class="btn btn-sm" id="prevEpBtn" disabled>Prev</button>
+            <button type="button" class="btn btn-sm" id="doneNextBtn" disabled>Done &amp; Next</button>
+            <button type="button" class="btn btn-sm btn-primary" id="nextEpBtn" disabled>Next</button>
+          </div>
+        </div>
+
+        <div class="vlc-controls">
+          <button type="button" class="chip-btn" id="deckFsBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <span>Fullscreen</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="deckEngineBtn" disabled title="Toggle between Native VLC &amp; Cloud HD Transcode Decoder">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span id="deckEngineLabel">Decoder: Auto HD</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="deckLockBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Lock</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="markWatchedBtn" disabled>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span id="watchedLabel">Mark Watched</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="nightBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            <span id="nightLabel">Dimmer: 0%</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="sleepBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/></svg>
+            <span id="sleepLabel">Sleep: Off</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="theaterBtn">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span>Theater</span>
+          </button>
+
+          <button type="button" class="chip-btn" id="vlcExternalBtn" disabled>
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3l5 15H7L12 3z"/><path d="M5 18h14l1 3H4l1-3z"/></svg>
+            <span>Open in VLC</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- YouTube-Style Continue Watching / History Rail -->
+    <section class="yt-section" id="continueSection">
+      <div class="yt-sec-head">
+        <div class="yt-sec-title">
+          <svg class="ico ico-sm" style="color:var(--vlc);" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Continue Watching &amp; History</span>
+        </div>
+        <button type="button" class="btn btn-sm" id="viewAllHistoryBtn">View All</button>
+      </div>
+      <div class="yt-rail" id="continueRail"></div>
+    </section>
+
+    <!-- Show, Search & Season Explorer -->
+    <section class="nav-panel">
+      <div class="show-tabs" id="showTabs"></div>
+
+      <div class="filter-bar">
+        <div class="search-box">
+          <svg class="ico ico-sm ico-left" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="searchInput" class="search-input" placeholder="Search episode (e.g. EP08, S12, mkv)..." />
+          <button type="button" class="search-clear" id="searchClearBtn" aria-label="Clear search">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+
+        <button type="button" class="btn" id="groupModeBtn">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span id="groupModeLabel">By Season</span>
+        </button>
+      </div>
+
+      <div class="status-pills" id="statusFilterBar">
+        <button type="button" class="status-chip active" data-filter="all">All</button>
+        <button type="button" class="status-chip" data-filter="unwatched">Unwatched</button>
+        <button type="button" class="status-chip" data-filter="progress">In Progress</button>
+        <button type="button" class="status-chip" data-filter="watched">Watched</button>
+      </div>
+
+      <div class="season-strip" id="seasonStrip"></div>
+    </section>
+
+    <!-- Episode Cards -->
+    <section class="ep-grid" id="episodeGrid"></section>
+    <div id="loadMoreWrap" style="text-align:center; margin-top:14px; display:none;">
+      <button type="button" class="btn" id="loadMoreBtn">Load More Episodes</button>
+    </div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- YouTube-Style Full Watch History Modal -->
+  <div class="modal-backdrop" id="historyModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Watch History</span>
+        </h3>
+        <button type="button" class="btn btn-square btn-sm" data-close="historyModal" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="search-box" style="margin-bottom:10px;">
+        <svg class="ico ico-sm ico-left" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="historySearchInput" class="search-input" placeholder="Search watch history..." />
+      </div>
+      <div id="historyList"></div>
+      <button type="button" class="btn" id="clearHistoryBtn" style="width:100%; margin-top:10px; color:var(--danger);">
+        Clear All Watch History
+      </button>
+    </div>
+  </div>
+
+  <!-- External VLC Launcher Modal -->
+  <div class="modal-backdrop" id="vlcModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>
+          <svg class="ico" style="color:var(--vlc);" viewBox="0 0 24 24"><path d="M12 3l5 15H7L12 3z"/><path d="M5 18h14l1 3H4l1-3z"/></svg>
+          <span>Open in External VLC</span>
+        </h3>
+        <button type="button" class="btn btn-square btn-sm" data-close="vlcModal" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <p id="vlcHintText" style="font-size:12.5px; color:var(--muted); line-height:1.5; margin-bottom:12px;"></p>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-primary" id="vlcLaunchDirectBtn">Launch VLC App (Direct Stream)</button>
+        <button type="button" class="btn" id="vlcOpenDriveAppBtn">Open in Google Drive App &rarr; Open With VLC</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn" id="vlcDownloadM3uBtn" style="flex:1;">Download .M3U</button>
+          <button type="button" class="btn" id="vlcCopyUrlBtn" style="flex:1;">Copy Stream URL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Drive & Account Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>
+          <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Connect Google Drive</span>
+        </h3>
+        <button type="button" class="btn btn-square btn-sm" data-close="settingsModal" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="auth-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <span style="font-size:13px; font-weight:700;">1. Google Account Login</span>
+          <span id="oauthStatusPill" style="font-size:11px; color:var(--muted); font-weight:600;">Not signed in</span>
+        </div>
+
+        <div class="field" style="margin-bottom:9px;">
+          <label>Google OAuth Web Client ID</label>
+          <input type="text" id="clientIdInput" value="879049815552-6ujanrdhu03os09vncpas22oot0iuvke.apps.googleusercontent.com" placeholder="xxxxx.apps.googleusercontent.com" />
+        </div>
+
+        <div style="display:flex; gap:7px;">
+          <button type="button" class="btn btn-google" id="googleSignInBtn" style="flex:1;">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/></svg>
+            <span>Sign in &amp; Grant Drive Access</span>
+          </button>
+          <button type="button" class="btn" id="googleSignOutBtn" style="display:none; color:var(--danger);">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="folder-browser" id="folderBrowser" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <span style="font-size:12px; font-weight:700; color:var(--cyan);" id="browserPath">My Drive</span>
+          <div style="display:flex; gap:5px;">
+            <button type="button" class="btn btn-sm" id="browserUpBtn" style="display:none;">Up</button>
+            <button type="button" class="btn btn-primary btn-sm" id="browserSelectCurrentBtn" style="display:none;">Use Folder</button>
+          </div>
+        </div>
+        <div id="browserList"></div>
+      </div>
+
+      <div class="field">
+        <label>2. Target Drive Folder Link or ID</label>
+        <div class="input-group">
+          <input type="text" id="folderIdInput" placeholder="https://drive.google.com/drive/folders/..." />
+          <button type="button" class="btn btn-square" id="pasteFolderBtn" title="Paste Link">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>3. Public API Key (Optional — Never Expires for Public Folders)</label>
+        <div class="input-group">
+          <input type="password" id="apiKeyInput" placeholder="AIzaSy... (for Anyone-with-link folders)" autocomplete="off" />
+          <button type="button" class="btn btn-square" id="toggleKeyBtn" title="Show/Hide Key">
+            <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="saveConfigBtn" style="width:100%;">
+        Save &amp; Scan Episodes
+      </button>
+    </div>
+  </div>
+
+  <!-- Install Guide Modal -->
+  <div class="modal-backdrop" id="installModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Install DriveVLC App</h3>
+        <button type="button" class="btn btn-square btn-sm" data-close="installModal" aria-label="Close">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <ul style="font-size:13px; line-height:1.7; padding-left:18px; color:var(--text);">
+        <li><b>Android Chrome / Edge:</b> Tap menu (<b>&#8942;</b>) &rarr; <b>Add to Home screen</b> &rarr; <b>Install</b>.</li>
+        <li><b>iPhone / iPad Safari:</b> Tap <b>Share</b> &rarr; <b>Add to Home Screen</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================
+       1. INDEXEDDB THUMBNAIL STORE (STOPPED FRAMES + FILENAME SEEDS)
+    ========================================================= */
+    const ThumbDB = (() => {
+      let dbPromise = null;
+      const mem = new Map();
+
+      function open() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve) => {
+          if (!window.indexedDB) return resolve(null);
+          const req = indexedDB.open("DriveVLC_MediaDB", 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains("thumbs")) req.result.createObjectStore("thumbs");
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+        return dbPromise;
+      }
+
+      async function get(key) {
+        if (mem.has(key)) return mem.get(key);
+        const db = await open();
+        if (!db) return "";
+        return new Promise((resolve) => {
+          const req = db.transaction("thumbs", "readonly").objectStore("thumbs").get(key);
+          req.onsuccess = () => {
+            const val = req.result || "";
+            if (val) mem.set(key, val);
+            resolve(val);
+          };
+          req.onerror = () => resolve("");
+        });
+      }
+
+      async function set(key, dataUrl) {
+        if (!dataUrl) return;
+        mem.set(key, dataUrl);
+        const db = await open();
+        if (!db) return;
+        db.transaction("thumbs", "readwrite").objectStore("thumbs").put(dataUrl, key);
+      }
+
+      async function del(key) {
+        mem.delete(key);
+        const db = await open();
+        if (!db) return;
+        db.transaction("thumbs", "readwrite").objectStore("thumbs").delete(key);
+      }
+
+      return { get, set, del };
+    })();
+
+    /* =========================================================
+       2. STORAGE WITH AUTO-MIGRATION & HANDSHAKE SW SYNC
+    ========================================================= */
+    const STORE = {
+      cfg: "drivevlc_cfg_v7",
+      lib: "drivevlc_lib_v7",
+      hist: "drivevlc_hist_v7",
+      auth: "drivevlc_auth_v7"
+    };
+
+    const PREFILLED_CLIENT_ID = "879049815552-6ujanrdhu03os09vncpas22oot0iuvke.apps.googleusercontent.com";
+    const DEFAULT_CONFIG = {
+      clientId: PREFILLED_CLIENT_ID,
+      apiKey: "",
+      rootFolderId: ""
+    };
+    const VIDEO_EXT_RE = /\.(mp4|mkv|webm|mov|avi|m4v|ts|m2ts|mts|flv|wmv|3gp|ogv|mpg|mpeg|vob|divx|m3u8)$/i;
+
+    // Seamlessly preserve config, login, library & watch history from v4-v6 and ensure Client ID is pre-filled
+    (function migratePreviousStorage() {
+      const prefixes = { cfg: "drivevlc_cfg_v", lib: "drivevlc_lib_v", hist: "drivevlc_hist_v", auth: "drivevlc_auth_v" };
+      for (const [key, prefix] of Object.entries(prefixes)) {
+        if (localStorage.getItem(STORE[key])) continue;
+        for (const oldVer of ["6", "5", "4"]) {
+          const val = localStorage.getItem(prefix + oldVer);
+          if (val) { localStorage.setItem(STORE[key], val); break; }
+        }
+      }
+      try {
+        const cur = JSON.parse(localStorage.getItem(STORE.cfg) || "{}");
+        if (!cur.clientId || !String(cur.clientId).trim()) {
+          cur.clientId = PREFILLED_CLIENT_ID;
+          localStorage.setItem(STORE.cfg, JSON.stringify(cur));
+        }
+      } catch (_) {
+        localStorage.setItem(STORE.cfg, JSON.stringify(DEFAULT_CONFIG));
+      }
+    })();
+
+    function getConfig() {
+      let s = {};
+      try { s = JSON.parse(localStorage.getItem(STORE.cfg) || "{}"); } catch (_) {}
+      return {
+        clientId: (s.clientId && String(s.clientId).trim()) ? String(s.clientId).trim() : DEFAULT_CONFIG.clientId,
+        apiKey: (s.apiKey && String(s.apiKey).trim()) ? String(s.apiKey).trim() : DEFAULT_CONFIG.apiKey,
+        rootFolderId: (s.rootFolderId && String(s.rootFolderId).trim()) ? String(s.rootFolderId).trim() : DEFAULT_CONFIG.rootFolderId
+      };
+    }
+
+    function getAuth() {
+      try { return JSON.parse(localStorage.getItem(STORE.auth) || "{}"); }
+      catch (_) { return {}; }
+    }
+
+    function hasValidToken() {
+      const a = getAuth();
+      return Boolean(a.accessToken && a.expiresAt && a.expiresAt > Date.now() + 15000);
+    }
+
+    function syncCredsToSW() {
+      return new Promise((resolve) => {
+        const a = getAuth();
+        const c = getConfig();
+        const payload = {
+          type: "SET_CREDS",
+          token: hasValidToken() ? a.accessToken : "",
+          expiresAt: hasValidToken() ? a.expiresAt : 0,
+          apiKey: c.apiKey || ""
+        };
+        const sendTo = (worker) => {
+          if (!worker) return resolve(false);
+          const ch = new MessageChannel();
+          const t = setTimeout(() => resolve(true), 500);
+          ch.port1.onmessage = () => { clearTimeout(t); resolve(true); };
+          try { worker.postMessage(payload, [ch.port2]); }
+          catch (_) { clearTimeout(t); resolve(false); }
+        };
+        if (navigator.serviceWorker?.controller) {
+          sendTo(navigator.serviceWorker.controller);
+        } else if (navigator.serviceWorker) {
+          navigator.serviceWorker.ready.then((reg) => sendTo(reg.active)).catch(() => resolve(false));
+        } else {
+          resolve(false);
+        }
+      });
+    }
+
+    let swReadyPromise = Promise.resolve(false);
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      swReadyPromise = navigator.serviceWorker.register("./sw.js")
+        .then((reg) => {
+          try { reg.update(); } catch (_) {}
+          return navigator.serviceWorker.ready;
+        })
+        .then(async () => {
+          await syncCredsToSW();
+          return Boolean(navigator.serviceWorker.controller);
+        })
+        .catch(() => false);
+      navigator.serviceWorker.addEventListener("controllerchange", () => { syncCredsToSW(); });
+    }
+
+    async function waitForSWController(timeoutMs = 1200) {
+      await swReadyPromise;
+      if (navigator.serviceWorker?.controller) {
+        await syncCredsToSW();
+        return true;
+      }
+      if (!navigator.serviceWorker) return false;
+      return new Promise((resolve) => {
+        const timer = setTimeout(async () => {
+          await syncCredsToSW();
+          resolve(Boolean(navigator.serviceWorker.controller));
+        }, timeoutMs);
+        navigator.serviceWorker.addEventListener("controllerchange", async () => {
+          clearTimeout(timer);
+          await syncCredsToSW();
+          resolve(true);
+        }, { once: true });
+      });
+    }
+
+    let silentRefreshTimer = null;
+    function scheduleSilentRefresh() {
+      clearTimeout(silentRefreshTimer);
+      const auth = getAuth();
+      if (!auth.accessToken || !auth.expiresAt || !getConfig().clientId) return;
+      const ms = Math.max(5000, auth.expiresAt - Date.now() - 240000);
+      silentRefreshTimer = setTimeout(() => trySilentRefresh(), ms);
+    }
+
+    async function setAuth(token, expiresInSec = 3500, userEmail = null) {
+      const prev = getAuth();
+      const email = userEmail !== null ? userEmail : (prev.userEmail || "");
+      const expiresAt = token ? Date.now() + expiresInSec * 1000 : 0;
+      const data = token ? { accessToken: token, expiresAt, userEmail: email } : { userEmail: email };
+      localStorage.setItem(STORE.auth, JSON.stringify(data));
+      await syncCredsToSW();
+      updateAccountUI();
+      if (token) scheduleSilentRefresh();
+    }
+
+    /* =========================================================
+       3. PWA INSTALL BANNER & HELPERS
+    ========================================================= */
+    let deferredPrompt = null;
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    const installBanner = document.getElementById("installBanner");
+    if (!isStandalone && !sessionStorage.getItem("hide_install_banner")) installBanner.classList.add("visible");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (!isStandalone) installBanner.classList.add("visible");
+    });
+    window.addEventListener("appinstalled", () => {
+      installBanner.classList.remove("visible");
+      showToast("DriveVLC installed to Home Screen");
+    });
+    document.getElementById("installBtn").onclick = async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        installBanner.classList.remove("visible");
+      } else { Overlay.open("installModal"); }
+    };
+    document.getElementById("dismissInstallBtn").onclick = () => {
+      sessionStorage.setItem("hide_install_banner", "1");
+      installBanner.classList.remove("visible");
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2700);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function extractFolderId(input) {
+      const val = (input || "").trim();
+      if (!val) return "";
+      const folderMatch = val.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      if (folderMatch) return folderMatch[1];
+      const fileMatch = val.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (fileMatch) return fileMatch[1];
+      const queryMatch = val.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (queryMatch) return queryMatch[1];
+      return val.replace(/[/?#].*$/, "");
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return "";
+      const mb = Number(bytes) / (1024 * 1024);
+      return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${Math.round(mb)} MB`;
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = Math.floor(sec % 60);
+      return h > 0
+        ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+        : `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function timeAgo(ts) {
+      const diff = Math.max(1, Math.floor((Date.now() - ts) / 1000));
+      if (diff < 60) return "Just now";
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return `${Math.floor(diff / 86400)}d ago`;
+    }
+
+    function filenameSeedRatio(name) {
+      let h = 2166136261;
+      for (let i = 0; i < name.length; i++) {
+        h ^= name.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return 0.14 + ((h >>> 0) % 701) / 1000;
+    }
+
+    function upgradeThumbUrl(url) {
+      return url ? url.replace(/=s\d+/, "=s640") : "";
+    }
+
+    function updateAccountUI() {
+      const btn = document.getElementById("accountBtn");
+      const label = document.getElementById("accountBtnLabel");
+      const pill = document.getElementById("oauthStatusPill");
+      const signOutBtn = document.getElementById("googleSignOutBtn");
+      const browser = document.getElementById("folderBrowser");
+      const reauthBanner = document.getElementById("reauthBanner");
+      const cfg = getConfig();
+      const auth = getAuth();
+      const loggedIn = hasValidToken();
+
+      btn.classList.toggle("btn-connected", loggedIn || Boolean(cfg.apiKey));
+      if (loggedIn) {
+        label.textContent = auth.userEmail ? auth.userEmail.split("@")[0].slice(0, 10) : "Linked";
+        pill.textContent = auth.userEmail ? `Signed in: ${auth.userEmail}` : "Drive Access Active";
+        pill.style.color = "var(--green)";
+        reauthBanner.classList.remove("visible");
+      } else if (cfg.apiKey) {
+        label.textContent = "API Key";
+        pill.textContent = "Using Public API Key";
+        pill.style.color = "var(--cyan)";
+        reauthBanner.classList.remove("visible");
+      } else {
+        label.textContent = "Connect";
+        pill.textContent = "Not signed in";
+        pill.style.color = "var(--muted)";
+        reauthBanner.classList.toggle("visible", Boolean(cfg.clientId && auth.userEmail));
+      }
+      signOutBtn.style.display = loggedIn ? "inline-flex" : "none";
+      browser.style.display = loggedIn ? "block" : "none";
+    }
+
+    /* =========================================================
+       4. GOOGLE OAUTH 2.0 LOGIN & FOLDER BROWSER
+    ========================================================= */
+    let silentAttempted = false;
+
+    async function fetchUserEmail(token) {
+      try {
+        const res = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json();
+        return data?.user?.emailAddress || "";
+      } catch (_) { return ""; }
+    }
+
+    function initAndRequestToken(promptMode = "consent", silent = false) {
+      return new Promise((resolve, reject) => {
+        const cfg = getConfig();
+        const auth = getAuth();
+        const clientId = (document.getElementById("clientIdInput")?.value || cfg.clientId || PREFILLED_CLIENT_ID).trim();
+        if (!clientId) return reject(new Error("Enter your Google OAuth Web Client ID first"));
+        if (!window.google?.accounts?.oauth2) return reject(new Error("Google Sign-In is still loading — retry in 1s"));
+
+        const tc = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: "https://www.googleapis.com/auth/drive.readonly",
+          hint: auth.userEmail || undefined,
+          callback: async (resp) => {
+            if (resp.error) {
+              if (!silent) showToast(`Google Sign-In: ${resp.error}`);
+              updateAccountUI();
+              return reject(new Error(resp.error));
+            }
+            localStorage.setItem(STORE.cfg, JSON.stringify({ ...getConfig(), clientId }));
+            const email = auth.userEmail || await fetchUserEmail(resp.access_token);
+            await setAuth(resp.access_token, Number(resp.expires_in || 3500), email);
+            if (!silent) {
+              showToast("Google Drive access active");
+              browserStack = [];
+              loadDriveBrowser("root", "My Drive");
+            }
+            resolve(resp.access_token);
+          },
+          error_callback: () => {
+            if (!silent) showToast("Sign-in popup closed");
+            updateAccountUI();
+            reject(new Error("Cancelled"));
+          }
+        });
+        tc.requestAccessToken({ prompt: promptMode });
+      });
+    }
+
+    function trySilentRefresh() {
+      const cfg = getConfig();
+      const auth = getAuth();
+      if (!cfg.clientId || !auth.userEmail || hasValidToken() || !window.google?.accounts?.oauth2) return;
+      initAndRequestToken("", true).catch(() => updateAccountUI());
+    }
+
+    document.getElementById("googleSignInBtn").onclick = () => initAndRequestToken("consent", false).catch((e) => showToast(e.message));
+    document.getElementById("reauthBtn").onclick = () => {
+      initAndRequestToken("", false)
+        .then(() => { if (currentEpisode) playEpisode(currentEpisode); })
+        .catch(() => initAndRequestToken("consent", false).catch((e) => showToast(e.message)));
+    };
+    document.getElementById("googleSignOutBtn").onclick = async () => {
+      const auth = getAuth();
+      if (auth.accessToken && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(auth.accessToken, () => {});
+      localStorage.removeItem(STORE.auth);
+      await syncCredsToSW();
+      updateAccountUI();
+      showToast("Signed out");
+    };
+
+    let browserStack = [];
+    async function loadDriveBrowser(folderId, folderTitle) {
+      if (!hasValidToken()) return;
+      if (!browserStack.length || browserStack[browserStack.length - 1].id !== folderId) {
+        browserStack.push({ id: folderId, title: folderTitle });
+      }
+      document.getElementById("browserPath").textContent = browserStack.map((x) => x.title).join(" / ");
+      document.getElementById("browserUpBtn").style.display = browserStack.length > 1 ? "inline-flex" : "none";
+      const useBtn = document.getElementById("browserSelectCurrentBtn");
+      useBtn.style.display = folderId !== "root" ? "inline-flex" : "none";
+      useBtn.onclick = () => { document.getElementById("folderIdInput").value = folderId; showToast(`Selected "${folderTitle}"`); };
+
+      const listEl = document.getElementById("browserList");
+      listEl.innerHTML = `<div style="font-size:12px; color:var(--muted); padding:6px 2px;">Loading folders...</div>`;
+      try {
+        const children = await driveFetchChildren(folderId);
+        const folders = children.filter(isDriveFolder);
+        listEl.innerHTML = folders.length
+          ? folders.map((f) => `
+              <div class="folder-row">
+                <div class="folder-name" data-browse-id="${escapeHtml( resolveFolderTargetId(f) )}" data-browse-name="${escapeHtml(f.name)}">
+                  <svg class="ico ico-sm" style="color:var(--vlc);" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                  <span>${escapeHtml(f.name)}</span>
+                </div>
+                <button type="button" class="btn btn-sm" data-pick-id="${escapeHtml( resolveFolderTargetId(f) )}" data-pick-name="${escapeHtml(f.name)}">Select</button>
+              </div>
+            `).join("")
+          : `<div style="font-size:12px; color:var(--muted); padding:6px 2px;">No subfolders here.</div>`;
+      } catch (err) {
+        listEl.innerHTML = `<div style="font-size:12px; color:var(--danger); padding:6px 2px;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+    document.getElementById("browserUpBtn").onclick = () => {
+      if (browserStack.length > 1) { browserStack.pop(); const prev = browserStack.pop(); loadDriveBrowser(prev.id, prev.title); }
+    };
+    document.getElementById("browserList").onclick = (e) => {
+      const openRow = e.target.closest("[data-browse-id]");
+      if (openRow) return loadDriveBrowser(openRow.dataset.browseId, openRow.dataset.browseName);
+      const pickBtn = e.target.closest("[data-pick-id]");
+      if (pickBtn) { document.getElementById("folderIdInput").value = pickBtn.dataset.pickId; showToast(`Selected "${pickBtn.dataset.pickName}"`); }
+    };
+
+    /* =========================================================
+       5. FILENAME PARSER & RECURSIVE DRIVE SCANNER
+    ========================================================= */
+    function parseEpisodeMeta(filename, folderName, videoMeta = null) {
+      const clean = filename.replace(/\.[^/.]+$/, "");
+      const ext = (filename.includes(".") ? filename.split(".").pop() : "MP4").toUpperCase();
+      const idxMatch = clean.match(/^(\d{1,6})[._\s-]/);
+      const archiveOrder = idxMatch ? parseInt(idxMatch[1], 10) : 999999;
+
+      // Detect Season from filename or parent folder name
+      const sMatch =
+        clean.match(/(?:^|[_\s.[(-])(?:S|Season\s*)(\d{1,2})(?=[_\s.E)\]-]|$)/i) ||
+        clean.match(/(?:^|[_\s.[(-])(\d{1,2})x\d{1,3}(?=[_\s.)\]-]|$)/i) ||
+        (folderName || "").match(/(?:^|[_\s.[(-])(?:S|Season\s*)(\d{1,2})(?=[_\s.)\]-]|$)/i);
+      const seasonNum = sMatch ? parseInt(sMatch[1], 10) : null;
+
+      // Detect Episode number across standard, anime, and standalone formats
+      let epNum = null, partNum = null;
+      const epMatch =
+        clean.match(/S\d{1,2}[_\s.-]*(?:EP?|Episode)?[_\s.-]*\(?(\d{1,4}(?:\.\d+)?)\)?/i) ||
+        clean.match(/\b\d{1,2}x(\d{1,4}(?:\.\d+)?)\b/i) ||
+        clean.match(/(?:^|[_\s.[(-])(?:EP|Ep\.?|Episode|E|#)\s*(\d{1,4}(?:\.\d+)?)(?=[_\s.)\]-]|$)/i) ||
+        clean.match(/\s-\s*(\d{1,4})(?=[_\s.[\]()-]|$)/);
+
+      if (epMatch) {
+        const raw = epMatch[1];
+        if (raw.includes(".")) {
+          const p = raw.split(".");
+          epNum = parseInt(p[0], 10);
+          partNum = parseInt(p[1], 10);
+        } else {
+          epNum = parseInt(raw, 10);
+        }
+      }
+
+      // Detect Quality & Codec hints for UI badges and smart decoder selection
+      const height = Number(videoMeta?.height || 0);
+      let qualityBadge = "";
+      if (height >= 2000 || /\b(2160p|4K|UHD)\b/i.test(clean)) qualityBadge = "4K";
+      else if (height >= 1000 || /\b1080p\b/i.test(clean)) qualityBadge = "1080p";
+      else if (height >= 700 || /\b720p\b/i.test(clean)) qualityBadge = "720p";
+      else if (/\b480p\b/i.test(clean)) qualityBadge = "480p";
+
+      const hasHevcOrSurroundHint = /\b(HEVC|x265|H\.?265|10bit|10-bit|HDR|DV|Dolby|AC-?3|EAC-?3|DDP?5\.1|DTS|TrueHD)\b/i.test(clean);
+      if (hasHevcOrSurroundHint && !qualityBadge) qualityBadge = "HEVC";
+      else if (/\b(HEVC|x265|H\.?265)\b/i.test(clean) && qualityBadge) qualityBadge += " • HEVC";
+
+      return {
+        seasonNum: seasonNum ?? 999,
+        seasonKey: seasonNum !== null ? `S${String(seasonNum).padStart(2, "0")}` : "Extras",
+        seasonLabel: seasonNum !== null ? `Season ${String(seasonNum).padStart(2, "0")}` : "Specials & Extras",
+        epNum: epNum ?? archiveOrder,
+        partNum: partNum ?? 0,
+        archiveOrder,
+        displayTitle: epNum !== null ? `Episode ${String(epNum).padStart(2, "0")}${partNum !== null ? ` • Part ${partNum}` : ""}` : clean,
+        rawName: clean,
+        seedRatio: filenameSeedRatio(filename),
+        ext,
+        qualityBadge,
+        hasHevcOrSurroundHint,
+        folderName
+      };
+    }
+
+    let libraryData = [];
+    let activeShowIdx = 0;
+    let groupMode = "season";
+    let statusFilter = "all";
+    let activeGroupKey = "";
+    let filteredEpisodes = [];
+    let visibleLimit = 60;
+    let currentEpisode = null;
+    let mainVideoBuffering = false;
+
+    function isDriveFolder(item) {
+      return item.mimeType === "application/vnd.google-apps.folder" ||
+        (item.mimeType === "application/vnd.google-apps.shortcut" &&
+         item.shortcutDetails?.targetMimeType === "application/vnd.google-apps.folder");
+    }
+    function resolveFolderTargetId(item) {
+      return item.mimeType === "application/vnd.google-apps.shortcut" ? (item.shortcutDetails?.targetId || item.id) : item.id;
+    }
+    function isVideoFile(item) {
+      return !isDriveFolder(item) && ((item.mimeType || "").startsWith("video/") || VIDEO_EXT_RE.test(item.name || ""));
+    }
+
+    async function driveApiGet(url) {
+      const auth = getAuth();
+      const cfg = getConfig();
+      const headers = {};
+      let finalUrl = url;
+
+      if (hasValidToken()) {
+        headers["Authorization"] = `Bearer ${auth.accessToken}`;
+      } else if (cfg.apiKey) {
+        finalUrl += (url.includes("?") ? "&" : "?") + `key=${encodeURIComponent(cfg.apiKey)}`;
+      } else {
+        throw new Error("Tap Connect to sign in with Google or add an API Key");
+      }
+
+      for (let i = 0; i <= 3; i++) {
+        const res = await fetch(finalUrl, { headers });
+        const data = await res.json();
+        if (!data.error) return data;
+        if (res.status === 401 && hasValidToken()) {
+          await setAuth("", 0);
+          throw new Error("Session expired — tap Resume Access");
+        }
+        if (res.status === 403 || res.status === 429) {
+          await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+          continue;
+        }
+        throw new Error(data.error.message);
+      }
+      throw new Error("Drive API rate limit — try again shortly");
+    }
+
+    async function driveFetchChildren(folderId) {
+      let all = [], pageToken = "";
+      const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+      const fields = encodeURIComponent("nextPageToken, files(id, name, mimeType, size, thumbnailLink, videoMediaMetadata, shortcutDetails)");
+      do {
+        const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=name_natural&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=${fields}${pageToken ? `&pageToken=${pageToken}` : ""}`;
+        const data = await driveApiGet(url);
+        all = all.concat(data.files || []);
+        pageToken = data.nextPageToken || "";
+      } while (pageToken);
+      return all;
+    }
+
+    async function driveGetItemMeta(itemId) {
+      try {
+        return await driveApiGet(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(itemId)}?fields=id,name,mimeType,size,thumbnailLink,videoMediaMetadata,shortcutDetails&supportsAllDrives=true`);
+      } catch (_) {
+        return { id: itemId, name: "Media Library", mimeType: "application/vnd.google-apps.folder" };
+      }
+    }
+
+    async function collectVideosRecursively(folderId, folderName, showId, showName, depth = 0) {
+      if (depth > 4) return [];
+      const children = await driveFetchChildren(folderId);
+      const directVideos = children.filter(isVideoFile).map((v) => ({
+        id: resolveFolderTargetId(v),
+        showId,
+        showName,
+        size: v.size,
+        thumb: upgradeThumbUrl(v.thumbnailLink || ""),
+        durationMs: Number(v.videoMediaMetadata?.durationMillis || 0),
+        ...parseEpisodeMeta(v.name, folderName, v.videoMediaMetadata)
+      }));
+      const subFolders = children.filter((f) => isDriveFolder(f) && !f.name.startsWith("_"));
+      if (!subFolders.length) return directVideos;
+      const nested = await Promise.all(
+        subFolders.map((sub) => collectVideosRecursively(resolveFolderTargetId(sub), sub.name, showId, showName, depth + 1))
+      );
+      return directVideos.concat(nested.flat());
+    }
+
+    function sortEpisodes(list) {
+      list.sort((a, b) =>
+        (a.seasonNum - b.seasonNum) || (a.epNum - b.epNum) || (a.partNum - b.partNum) || (a.archiveOrder - b.archiveOrder)
+      );
+    }
+
+    function findEpisodeById(id) {
+      for (const s of libraryData) {
+        const found = s.episodes.find((e) => e.id === id);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function updateEmptyStage() {
+      const total = libraryData.reduce((a, s) => a + s.episodes.length, 0);
+      const title = document.getElementById("emptyStageTitle");
+      const sub = document.getElementById("emptyStageSub");
+      const btn = document.getElementById("emptyActionBtn");
+
+      if (total > 0) {
+        const histEntries = Object.values(getHistory()).sort((a, b) => b.updatedAt - a.updatedAt);
+        const lastEp = histEntries.length ? findEpisodeById(histEntries[0].id) : null;
+        title.textContent = lastEp ? `${lastEp.seasonKey} • ${lastEp.displayTitle}` : "Library Ready to Play";
+        sub.textContent = lastEp
+          ? `Resume ${lastEp.showName} at ${formatTime(histEntries[0].positionSec)}`
+          : `${total} episodes synced. Tap any episode below.`;
+        btn.textContent = lastEp ? "Resume Watching" : "Play First Episode";
+        btn.onclick = () => playEpisode(lastEp || libraryData[0].episodes[0]);
+      } else {
+        title.textContent = "Connect Google Drive to Stream";
+        sub.textContent = "Sign in with your Google account to read private folders or enter an API key for public folders.";
+        btn.textContent = "Connect Google Drive";
+        btn.onclick = openConnectModal;
+      }
+    }
+
+    async function syncLibrary(force = false) {
+      const statusEl = document.getElementById("syncStatus");
+      const syncIcon = document.getElementById("syncIcon");
+      const cfg = getConfig();
+
+      if (!force) {
+        const cached = localStorage.getItem(STORE.lib);
+        if (cached) {
+          try {
+            libraryData = JSON.parse(cached);
+            const total = libraryData.reduce((a, s) => a + s.episodes.length, 0);
+            if (total > 0) {
+              statusEl.textContent = `${total} episodes ready`;
+              renderShows();
+              renderContinueShelf();
+              updateEmptyStage();
+              return;
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (!hasValidToken() && !cfg.apiKey) {
+        statusEl.textContent = "Tap Connect to link Drive";
+        updateEmptyStage();
+        if (force) openConnectModal();
+        return;
+      }
+
+      const rootId = extractFolderId(cfg.rootFolderId);
+      if (!rootId) { statusEl.textContent = "Select a Drive folder"; openConnectModal(); return; }
+
+      syncIcon.classList.add("spinning");
+      try {
+        statusEl.textContent = "Scanning Drive...";
+        const rootMeta = await driveGetItemMeta(rootId);
+        const rootName = rootMeta.name || "Media Library";
+        const shows = [];
+
+        // Support pasting a single video file link directly!
+        if (isVideoFile(rootMeta)) {
+          const singleEp = {
+            id: resolveFolderTargetId(rootMeta),
+            showId: rootId,
+            showName: "Direct Video",
+            size: rootMeta.size,
+            thumb: upgradeThumbUrl(rootMeta.thumbnailLink || ""),
+            durationMs: Number(rootMeta.videoMediaMetadata?.durationMillis || 0),
+            ...parseEpisodeMeta(rootName, "Direct Video", rootMeta.videoMediaMetadata)
+          };
+          shows.push({ id: rootId, name: "Direct Video", episodes: [singleEp] });
+        } else {
+          const rootChildren = await driveFetchChildren(rootId);
+          const directRootVideos = rootChildren.filter(isVideoFile);
+          const topFolders = rootChildren.filter((f) => isDriveFolder(f) && !f.name.startsWith("_"));
+
+          if (topFolders.length > 0) {
+            const firstProbe = await driveFetchChildren(resolveFolderTargetId(topFolders[0]));
+            const firstHasSubfolders = firstProbe.some((f) => isDriveFolder(f) && !f.name.startsWith("_"));
+            if (firstHasSubfolders) {
+              for (const showFolder of topFolders) {
+                statusEl.textContent = `Indexing ${showFolder.name}...`;
+                const targetId = resolveFolderTargetId(showFolder);
+                const eps = await collectVideosRecursively(targetId, showFolder.name, targetId, showFolder.name, 0);
+                if (eps.length) { sortEpisodes(eps); shows.push({ id: targetId, name: showFolder.name, episodes: eps }); }
+              }
+              if (directRootVideos.length > 0) {
+                const eps = directRootVideos.map((v) => ({
+                  id: resolveFolderTargetId(v), showId: rootId, showName: rootName, size: v.size,
+                  thumb: upgradeThumbUrl(v.thumbnailLink || ""),
+                  durationMs: Number(v.videoMediaMetadata?.durationMillis || 0),
+                  ...parseEpisodeMeta(v.name, rootName, v.videoMediaMetadata)
+                }));
+                sortEpisodes(eps);
+                shows.unshift({ id: rootId, name: rootName, episodes: eps });
+              }
+            } else {
+              statusEl.textContent = `Indexing ${rootName}...`;
+              const eps = await collectVideosRecursively(rootId, rootName, rootId, rootName, 0);
+              if (eps.length) { sortEpisodes(eps); shows.push({ id: rootId, name: rootName, episodes: eps }); }
+            }
+          } else if (directRootVideos.length > 0) {
+            const eps = directRootVideos.map((v) => ({
+              id: resolveFolderTargetId(v), showId: rootId, showName: rootName, size: v.size,
+              thumb: upgradeThumbUrl(v.thumbnailLink || ""),
+              durationMs: Number(v.videoMediaMetadata?.durationMillis || 0),
+              ...parseEpisodeMeta(v.name, rootName, v.videoMediaMetadata)
+            }));
+            sortEpisodes(eps);
+            shows.push({ id: rootId, name: rootName, episodes: eps });
+          }
+        }
+
+        libraryData = shows;
+        try { localStorage.setItem(STORE.lib, JSON.stringify(shows)); } catch (_) {}
+
+        const total = shows.reduce((sum, s) => sum + s.episodes.length, 0);
+        statusEl.textContent = total ? `${total} episodes synced` : "0 episodes found";
+        showToast(total ? `Synced ${total} episodes` : "0 videos found — check folder link or sign in");
+        renderShows();
+        renderContinueShelf();
+        updateEmptyStage();
+      } finally {
+        syncIcon.classList.remove("spinning");
+      }
+    }
+
+    /* =========================================================
+       6. BANDWIDTH-AWARE THUMBNAIL EXTRACTOR (PAUSES DURING STREAMING)
+    ========================================================= */
+    const SeedThumbEngine = (() => {
+      const queue = [];
+      const queuedIds = new Set();
+      let busy = false;
+      const hiddenVid = document.createElement("video");
+      hiddenVid.muted = true;
+      hiddenVid.playsInline = true;
+      hiddenVid.preload = "metadata";
+      hiddenVid.crossOrigin = "anonymous";
+      const canvas = document.createElement("canvas");
+      canvas.width = 280;
+      canvas.height = 158;
+      const ctx = canvas.getContext("2d");
+
+      function captureFromElement(vidEl) {
+        try {
+          if (!vidEl.videoWidth || !vidEl.videoHeight) return "";
+          ctx.drawImage(vidEl, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL("image/webp", 0.72);
+        } catch (_) { return ""; }
+      }
+
+      async function processNext() {
+        if (busy || !queue.length) return;
+        // Never compete with active video playback or buffering for Drive bandwidth
+        const mainActive = Boolean(currentEpisode && (mainVideoBuffering || (videoEl && !videoEl.paused)));
+        if (mainActive || !navigator.serviceWorker?.controller) {
+          setTimeout(processNext, 2000);
+          return;
+        }
+        const job = queue.shift();
+        queuedIds.delete(job.ep.id);
+
+        const cacheKey = `seed_${job.ep.id}`;
+        const existing = await ThumbDB.get(cacheKey);
+        if (existing) {
+          applyCardThumb(job.ep.id, existing);
+          processNext();
+          return;
+        }
+
+        busy = true;
+        try {
+          const auth = getAuth();
+          const cfg = getConfig();
+          const tokenParam = hasValidToken() ? `&token=${encodeURIComponent(auth.accessToken)}` : "";
+          const keyParam = cfg.apiKey ? `&key=${encodeURIComponent(cfg.apiKey)}` : "";
+          const dataUrl = await new Promise((resolve) => {
+            let done = false;
+            const finish = (val) => {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              hiddenVid.onloadedmetadata = null;
+              hiddenVid.onseeked = null;
+              hiddenVid.onerror = null;
+              hiddenVid.removeAttribute("src");
+              hiddenVid.load();
+              resolve(val);
+            };
+            const timer = setTimeout(() => finish(""), 5500);
+            hiddenVid.onloadedmetadata = () => {
+              const dur = hiddenVid.duration;
+              if (!isFinite(dur) || dur <= 2) return finish("");
+              const target = Math.max(2, Math.min(dur - 2, dur * (job.ep.seedRatio || 0.42)));
+              try { hiddenVid.currentTime = target; } catch (_) { finish(""); }
+            };
+            hiddenVid.onseeked = () => finish(captureFromElement(hiddenVid));
+            hiddenVid.onerror = () => finish("");
+            hiddenVid.src = `./drive-stream/${job.ep.id}?ext=${encodeURIComponent(job.ep.ext || "mp4")}${tokenParam}${keyParam}`;
+          });
+
+          if (dataUrl) {
+            await ThumbDB.set(cacheKey, dataUrl);
+            applyCardThumb(job.ep.id, dataUrl);
+          }
+        } finally {
+          busy = false;
+          setTimeout(processNext, 450);
+        }
+      }
+
+      function applyCardThumb(epId, dataUrl) {
+        const img = document.querySelector(`[data-card-thumb="${epId}"]`);
+        if (img && dataUrl) { img.src = dataUrl; img.style.opacity = 1; }
+      }
+
+      async function enqueue(ep, forceExtract = false) {
+        if (!ep || queuedIds.has(ep.id)) return;
+        const cached = await ThumbDB.get(`seed_${ep.id}`);
+        if (cached) { applyCardThumb(ep.id, cached); return; }
+        // If Google Drive already supplied a thumbnailLink, do not stream the full video unless thumbnailLink failed
+        if (ep.thumb && !forceExtract) return;
+        if (!hasValidToken() && !getConfig().apiKey) return;
+        queuedIds.add(ep.id);
+        queue.push({ ep });
+        processNext();
+      }
+
+      return { enqueue, captureFromElement };
+    })();
+
+    const cardObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const id = entry.target.dataset.epId;
+        cardObserver.unobserve(entry.target);
+        const ep = findEpisodeById(id);
+        if (ep) SeedThumbEngine.enqueue(ep, false);
+      }
+    }, { rootMargin: "120px" });
+
+    /* =========================================================
+       7. EXACT-TIME HISTORY SAVING & YOUTUBE-STYLE CONTINUE RAIL
+    ========================================================= */
+    function getHistory() {
+      return JSON.parse(localStorage.getItem(STORE.hist) || "{}");
+    }
+
+    function captureStoppedSnapshot(ep) {
+      if (!ep || videoEl.readyState < 2) return;
+      const snap = SeedThumbEngine.captureFromElement(videoEl);
+      if (snap) ThumbDB.set(`stop_${ep.id}`, snap).then(() => renderContinueShelf());
+    }
+
+    function saveHistoryRecord(ep, { watched = null, positionSec = null, captureSnap = false, refreshRail = true } = {}) {
+      if (!ep) return;
+      const hist = getHistory();
+      const prev = hist[ep.id] || { positionSec: 0, watched: false };
+      const finalPos = positionSec !== null && isFinite(positionSec) ? Math.max(0, positionSec) : (prev.positionSec || 0);
+      const durSec = (videoEl.duration && currentEpisode?.id === ep.id && isFinite(videoEl.duration))
+        ? videoEl.duration
+        : (ep.durationMs ? ep.durationMs / 1000 : (prev.durationSec || 0));
+      const autoDone = durSec > 0 && finalPos >= durSec * 0.92;
+
+      hist[ep.id] = {
+        id: ep.id,
+        showId: ep.showId,
+        showName: ep.showName,
+        seasonKey: ep.seasonKey,
+        seasonLabel: ep.seasonLabel,
+        displayTitle: ep.displayTitle,
+        rawName: ep.rawName,
+        thumb: ep.thumb || prev.thumb || "",
+        durationSec: durSec,
+        watched: watched !== null ? watched : (prev.watched || autoDone),
+        positionSec: finalPos,
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(STORE.hist, JSON.stringify(hist));
+
+      if (captureSnap) captureStoppedSnapshot(ep);
+      updatePlayerControlsState();
+      if (refreshRail) renderContinueShelf();
+    }
+
+    async function renderContinueShelf() {
+      const sec = document.getElementById("continueSection");
+      const rail = document.getElementById("continueRail");
+      const entries = Object.values(getHistory()).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 12);
+
+      if (!entries.length) { sec.classList.remove("visible"); return; }
+      sec.classList.add("visible");
+
+      const thumbs = await Promise.all(entries.map(async (item) => {
+        return (await ThumbDB.get(`stop_${item.id}`)) || (await ThumbDB.get(`seed_${item.id}`)) || item.thumb || "";
+      }));
+
+      rail.innerHTML = entries.map((item, i) => {
+        const pct = item.watched
+          ? 100
+          : (item.durationSec > 0 ? Math.min(96, Math.round((item.positionSec / item.durationSec) * 100)) : 8);
+        const timeLabel = item.watched
+          ? "Watched"
+          : (item.positionSec >= 1 ? `Resume ${formatTime(item.positionSec)}` : "Started");
+
+        return `
+          <article class="yt-rail-card" data-resume-id="${item.id}">
+            <div class="yt-thumb-box">
+              ${thumbs[i] ? `<img src="${thumbs[i]}" alt="" referrerpolicy="no-referrer" />` : `<div class="ep-thumb-fallback"><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></div>`}
+              <span class="yt-time-pill">${timeLabel}</span>
+              <div class="yt-bar-track"><div class="yt-bar-fill" style="width:${pct}%"></div></div>
+            </div>
+            <div class="yt-rail-body">
+              <div class="yt-rail-title">${escapeHtml(item.seasonKey)} • ${escapeHtml(item.displayTitle)}</div>
+              <div class="yt-rail-sub">${escapeHtml(item.showName)} • ${timeAgo(item.updatedAt)}</div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("continueRail").onclick = (e) => {
+      const card = e.target.closest("[data-resume-id]");
+      if (!card) return;
+      const ep = findEpisodeById(card.dataset.resumeId);
+      if (ep) playEpisode(ep);
+    };
+
+    async function renderHistoryModalList() {
+      const list = document.getElementById("historyList");
+      const q = document.getElementById("historySearchInput").value.trim().toLowerCase();
+      let entries = Object.values(getHistory()).sort((a, b) => b.updatedAt - a.updatedAt);
+      if (q) {
+        entries = entries.filter((x) => `${x.showName} ${x.seasonKey} ${x.displayTitle} ${x.rawName}`.toLowerCase().includes(q));
+      }
+      if (!entries.length) {
+        list.innerHTML = `<p style="font-size:13px; color:var(--muted); padding:10px 0;">No watch history found.</p>`;
+        return;
+      }
+
+      const thumbs = await Promise.all(entries.map(async (item) => {
+        return (await ThumbDB.get(`stop_${item.id}`)) || (await ThumbDB.get(`seed_${item.id}`)) || item.thumb || "";
+      }));
+
+      const startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+      const startYesterday = new Date(startToday.getTime() - 86400000);
+      const groups = { Today: [], Yesterday: [], Earlier: [] };
+
+      entries.forEach((item, idx) => {
+        const key = item.updatedAt >= startToday.getTime() ? "Today" : item.updatedAt >= startYesterday.getTime() ? "Yesterday" : "Earlier";
+        groups[key].push({ item, thumb: thumbs[idx] });
+      });
+
+      let html = "";
+      for (const [label, rows] of Object.entries(groups)) {
+        if (!rows.length) continue;
+        html += `<div class="yt-date-group">${label}</div>`;
+        html += rows.map(({ item, thumb }) => {
+          const pct = item.watched
+            ? 100
+            : (item.durationSec > 0 ? Math.min(96, Math.round((item.positionSec / item.durationSec) * 100)) : 8);
+          const stopTxt = item.watched
+            ? "Completed"
+            : `${formatTime(item.positionSec)}${item.durationSec ? ` / ${formatTime(item.durationSec)}` : ""}`;
+          return `
+            <div class="yt-hist-row" data-hist-id="${item.id}">
+              <div class="yt-hist-thumb">
+                ${thumb ? `<img src="${thumb}" alt="" referrerpolicy="no-referrer" />` : `<div class="ep-thumb-fallback"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></div>`}
+                <span class="yt-time-pill">${stopTxt}</span>
+                <div class="yt-bar-track"><div class="yt-bar-fill" style="width:${pct}%"></div></div>
+              </div>
+              <div class="yt-hist-info">
+                <div class="yt-hist-title">${escapeHtml(item.seasonKey)} • ${escapeHtml(item.displayTitle)}</div>
+                <div class="yt-hist-meta">${escapeHtml(item.showName)}<br/>${escapeHtml(item.rawName)} &bull; ${timeAgo(item.updatedAt)}</div>
+              </div>
+              <button type="button" class="yt-hist-del" data-del-hist="${item.id}" title="Remove" aria-label="Remove">
+                <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+          `;
+        }).join("");
+      }
+      list.innerHTML = html;
+    }
+
+    /* =========================================================
+       8. UNIVERSAL VLC + CLOUD HD MULTI-ENGINE VIDEO PLAYER
+    ========================================================= */
+    const playerShell = document.getElementById("playerShell");
+    const videoStage = document.getElementById("videoStage");
+    const videoEl = document.getElementById("nativeVideo");
+    const thumbVideoEl = document.getElementById("thumbVideo");
+    const thumbFallbackImg = document.getElementById("thumbFallbackImg");
+    const gestureLayer = document.getElementById("gestureLayer");
+    const vlcHud = document.getElementById("vlcHud");
+    const bufferingSpinner = document.getElementById("bufferingSpinner");
+    const lockOverlay = document.getElementById("lockOverlay");
+    const unlockBtn = document.getElementById("unlockBtn");
+    const stageError = document.getElementById("stageError");
+    const cloudWrap = document.getElementById("cloudTranscodeWrap");
+    const cloudFrame = document.getElementById("cloudTranscodeFrame");
+    const cloudHudBar = document.getElementById("cloudHudBar");
+    const audioCodecBanner = document.getElementById("audioCodecBanner");
+
+    videoEl.controls = false;
+    let hudHideTimer = null;
+    let cloudHudTimer = null;
+    let audioCheckTimer = null;
+    let isLocked = false;
+    let brightnessLevel = 1;
+    let showRemainingTime = false;
+    let thumbStreamLoadedId = "";
+    let pendingResumeSec = 0;
+    let lastSavedTime = -99;
+    let lastSnapAt = 0;
+    let streamRetryStage = 0; // 0 = SW container MIME, 1 = Direct Hardware URL, 2 = Alt MIME, 3 = Cloud HD Decoder
+    let currentPlaySession = 0;
+    let activeEngineMode = "native"; // "native" | "cloud"
+    let mpegtsPlayer = null;
+    let hlsPlayer = null;
+    let wakeLockSentinel = null;
+
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator && !wakeLockSentinel && !document.hidden) {
+          wakeLockSentinel = await navigator.wakeLock.request("screen");
+          wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+        }
+      } catch (_) {}
+    }
+
+    function releaseWakeLock() {
+      if (wakeLockSentinel) {
+        try { wakeLockSentinel.release(); } catch (_) {}
+        wakeLockSentinel = null;
+      }
+    }
+
+    function destroyActiveDemuxers() {
+      clearTimeout(audioCheckTimer);
+      if (mpegtsPlayer) {
+        try { mpegtsPlayer.unload(); mpegtsPlayer.detachMediaElement(); mpegtsPlayer.destroy(); } catch (_) {}
+        mpegtsPlayer = null;
+      }
+      if (hlsPlayer) {
+        try { hlsPlayer.destroy(); } catch (_) {}
+        hlsPlayer = null;
+      }
+    }
+
+    function updateEngineUI() {
+      const hudBtn = document.getElementById("hudEngineBtn");
+      const deckBtn = document.getElementById("deckEngineBtn");
+      const deckLbl = document.getElementById("deckEngineLabel");
+      const isCloud = activeEngineMode === "cloud";
+      if (hudBtn) {
+        hudBtn.textContent = isCloud ? "Cloud HD" : "Native HD";
+        hudBtn.classList.toggle("active-mode", isCloud);
+      }
+      if (deckBtn) {
+        deckBtn.disabled = !currentEpisode;
+        deckBtn.classList.toggle("active", isCloud);
+      }
+      if (deckLbl) {
+        deckLbl.textContent = isCloud ? "Decoder: Cloud HD" : "Decoder: Native HD";
+      }
+    }
+
+    function wakeCloudHud() {
+      if (activeEngineMode !== "cloud") return;
+      cloudHudBar.classList.remove("idle");
+      clearTimeout(cloudHudTimer);
+      cloudHudTimer = setTimeout(() => cloudHudBar.classList.add("idle"), 3800);
+    }
+
+    cloudWrap.addEventListener("pointermove", wakeCloudHud);
+    cloudWrap.addEventListener("touchstart", wakeCloudHud, { passive: true });
+
+    function deactivateCloudTranscode() {
+      activeEngineMode = "native";
+      clearTimeout(cloudHudTimer);
+      cloudWrap.classList.remove("active");
+      if (cloudFrame.getAttribute("src")) {
+        cloudFrame.src = "about:blank";
+      }
+      updateEngineUI();
+    }
+
+    function activateCloudTranscode(ep, badgeReason = "Cloud HD Decoder (HEVC/AC-3)") {
+      if (!ep) return;
+      destroyActiveDemuxers();
+      activeEngineMode = "cloud";
+      mainVideoBuffering = false;
+      bufferingSpinner.classList.remove("visible");
+      stageError.classList.remove("visible");
+      audioCodecBanner.classList.remove("visible");
+      vlcHud.classList.remove("visible");
+
+      try {
+        videoEl.pause();
+        videoEl.removeAttribute("src");
+        videoEl.load();
+      } catch (_) {}
+
+      document.getElementById("emptyStage").style.display = "none";
+      document.getElementById("cloudBadgeLabel").textContent = badgeReason;
+      cloudWrap.classList.add("active");
+      const targetPreviewUrl = `https://drive.google.com/file/d/${encodeURIComponent(ep.id)}/preview`;
+      if (cloudFrame.src !== targetPreviewUrl) {
+        cloudFrame.src = targetPreviewUrl;
+      }
+      wakeCloudHud();
+      updateEngineUI();
+      requestWakeLock();
+      saveHistoryRecord(ep, { positionSec: pendingResumeSec || 10, refreshRail: true });
+    }
+
+    function showHud(autoHide = true) {
+      if (isLocked || !currentEpisode || activeEngineMode === "cloud") return;
+      vlcHud.classList.add("visible");
+      clearTimeout(hudHideTimer);
+      if (autoHide && !videoEl.paused) {
+        hudHideTimer = setTimeout(() => vlcHud.classList.remove("visible"), 3400);
+      }
+    }
+
+    function toggleHud() {
+      if (activeEngineMode === "cloud") {
+        wakeCloudHud();
+        return;
+      }
+      if (vlcHud.classList.contains("visible")) {
+        vlcHud.classList.remove("visible");
+        clearTimeout(hudHideTimer);
+      } else {
+        showHud(true);
+      }
+    }
+
+    function setScreenLock(locked) {
+      isLocked = locked;
+      lockOverlay.classList.toggle("active", locked);
+      document.getElementById("deckLockBtn").classList.toggle("active", locked);
+      if (locked) {
+        vlcHud.classList.remove("visible");
+        cloudHudBar.classList.add("idle");
+        unlockBtn.classList.add("visible");
+        clearTimeout(unlockBtn._t);
+        unlockBtn._t = setTimeout(() => unlockBtn.classList.remove("visible"), 2200);
+        showToast("Screen Locked — tap to unlock");
+      } else {
+        unlockBtn.classList.remove("visible");
+        if (activeEngineMode === "cloud") wakeCloudHud();
+        else showHud(true);
+      }
+    }
+
+    lockOverlay.addEventListener("click", (e) => {
+      if (e.target === unlockBtn || unlockBtn.contains(e.target)) return;
+      unlockBtn.classList.add("visible");
+      clearTimeout(unlockBtn._t);
+      unlockBtn._t = setTimeout(() => unlockBtn.classList.remove("visible"), 2400);
+    });
+    unlockBtn.onclick = () => setScreenLock(false);
+    document.getElementById("hudLockBtn").onclick = () => setScreenLock(true);
+    document.getElementById("deckLockBtn").onclick = () => setScreenLock(!isLocked);
+
+    function syncNavigationToEpisode(ep) {
+      const showIdx = libraryData.findIndex((s) => s.id === ep.showId);
+      if (showIdx !== -1 && showIdx !== activeShowIdx) { activeShowIdx = showIdx; renderShows(); }
+      const targetGroup = groupMode === "season" ? ep.seasonKey : ep.folderName;
+      if (activeGroupKey !== targetGroup) { activeGroupKey = targetGroup; renderGroups(); }
+    }
+
+    function buildDirectDriveApiUrl(ep) {
+      const auth = getAuth();
+      const cfg = getConfig();
+      const base = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(ep.id)}?alt=media&supportsAllDrives=true&acknowledgeAbuse=true`;
+      if (hasValidToken()) return `${base}&access_token=${encodeURIComponent(auth.accessToken)}`;
+      if (cfg.apiKey) return `${base}&key=${encodeURIComponent(cfg.apiKey)}`;
+      return "";
+    }
+
+    function buildStreamUrl(ep, mode = "sw", mimeOverride = "") {
+      const ext = (ep.ext || "mp4").toLowerCase();
+      const auth = getAuth();
+      const cfg = getConfig();
+      const hasCreds = hasValidToken() || Boolean(cfg.apiKey);
+      if (!hasCreds) return "";
+
+      if (mode === "direct" || !navigator.serviceWorker?.controller) {
+        return buildDirectDriveApiUrl(ep);
+      }
+
+      const tokenParam = hasValidToken() ? `&token=${encodeURIComponent(auth.accessToken)}` : "";
+      const keyParam = cfg.apiKey ? `&key=${encodeURIComponent(cfg.apiKey)}` : "";
+      const mimeParam = mimeOverride ? `&mime=${encodeURIComponent(mimeOverride)}` : "";
+      return `./drive-stream/${encodeURIComponent(ep.id)}?ext=${encodeURIComponent(ext)}${mimeParam}${tokenParam}${keyParam}`;
+    }
+
+    function updateMediaSession(ep) {
+      if (!("mediaSession" in navigator) || !ep) return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: `${ep.seasonKey} • ${ep.displayTitle}`,
+          artist: ep.showName || "DriveVLC",
+          album: ep.seasonLabel || "Cinema Stream",
+          artwork: ep.thumb ? [{ src: ep.thumb, sizes: "512x512", type: "image/jpeg" }] : []
+        });
+        navigator.mediaSession.setActionHandler("play", () => { videoEl.play().catch(() => {}); });
+        navigator.mediaSession.setActionHandler("pause", () => { videoEl.pause(); });
+        navigator.mediaSession.setActionHandler("previoustrack", () => { playAdjacentEpisode(-1); });
+        navigator.mediaSession.setActionHandler("nexttrack", () => { playAdjacentEpisode(1); });
+        navigator.mediaSession.setActionHandler("seekbackward", (d) => { seekBy(-(d.seekOffset || 10)); });
+        navigator.mediaSession.setActionHandler("seekforward", (d) => { seekBy(d.seekOffset || 10); });
+        navigator.mediaSession.setActionHandler("seekto", (d) => {
+          if (isFinite(d.seekTime) && isFinite(videoEl.duration)) videoEl.currentTime = d.seekTime;
+        });
+      } catch (_) {}
+    }
+
+    function scheduleAudioTrackHealthCheck(ep, session) {
+      clearTimeout(audioCheckTimer);
+      audioCheckTimer = setTimeout(() => {
+        if (session !== currentPlaySession || activeEngineMode !== "native" || videoEl.paused || videoEl.muted) return;
+        if (!videoEl.videoWidth || videoEl.currentTime < 0.6) return;
+
+        let silentTrackDetected = false;
+        if (videoEl.audioTracks && videoEl.audioTracks.length === 0) {
+          silentTrackDetected = true;
+        } else if (
+          typeof videoEl.webkitAudioDecodedByteCount === "number" &&
+          typeof videoEl.webkitVideoDecodedByteCount === "number" &&
+          videoEl.webkitVideoDecodedByteCount > 24000 &&
+          videoEl.webkitAudioDecodedByteCount === 0
+        ) {
+          silentTrackDetected = true;
+        }
+
+        if (silentTrackDetected) {
+          document.getElementById("audioCodecText").textContent = ep.hasHevcOrSurroundHint
+            ? "AC-3/DTS track detected — no browser audio"
+            : "Audio track unsupported natively";
+          audioCodecBanner.classList.add("visible");
+        }
+      }, 1900);
+    }
+
+    document.getElementById("audioSwitchCloudBtn").onclick = () => {
+      audioCodecBanner.classList.remove("visible");
+      if (currentEpisode) {
+        activateCloudTranscode(currentEpisode, "Cloud HD • Full AC-3/DTS Audio");
+        showToast("Switched to Cloud HD Decoder for full audio");
+      }
+    };
+    document.getElementById("audioOpenVlcBtn").onclick = () => {
+      audioCodecBanner.classList.remove("visible");
+      document.getElementById("vlcExternalBtn").click();
+    };
+    document.getElementById("audioDismissBtn").onclick = () => {
+      audioCodecBanner.classList.remove("visible");
+    };
+
+    async function playEpisode(ep, { mimeOverride = "", streamMode = "sw", isRetry = false, forceCloud = false } = {}) {
+      if (!ep) return;
+      const session = ++currentPlaySession;
+
+      // Flush exact stopped time of previous episode before switching
+      if (!isRetry && currentEpisode && currentEpisode.id !== ep.id && activeEngineMode === "native" && videoEl.currentTime > 1) {
+        saveHistoryRecord(currentEpisode, { positionSec: videoEl.currentTime, captureSnap: true, refreshRail: false });
+      }
+
+      const cfg = getConfig();
+      if (!hasValidToken() && !cfg.apiKey) {
+        if (cfg.clientId) {
+          try { await initAndRequestToken("", true); }
+          catch (_) { updateAccountUI(); openConnectModal(); showToast("Sign in with Google Drive to stream"); return; }
+        } else {
+          openConnectModal();
+          return;
+        }
+      }
+      if (session !== currentPlaySession) return;
+
+      if (!isRetry) streamRetryStage = 0;
+      currentEpisode = ep;
+      lastSavedTime = -99;
+      thumbStreamLoadedId = "";
+      stageError.classList.remove("visible");
+      audioCodecBanner.classList.remove("visible");
+      destroyActiveDemuxers();
+      syncNavigationToEpisode(ep);
+
+      const qualTxt = ep.qualityBadge ? ` • ${ep.qualityBadge}` : "";
+      document.getElementById("emptyStage").style.display = "none";
+      document.getElementById("nowTitle").textContent = `${ep.showName} — ${ep.seasonLabel} • ${ep.displayTitle}`;
+      document.getElementById("hudTitle").textContent = `${ep.seasonKey} • ${ep.displayTitle}${qualTxt}`;
+      document.getElementById("nowMeta").textContent = `${ep.rawName}.${ep.ext.toLowerCase()}${qualTxt} • Folder ${ep.folderName}`;
+
+      const prevHist = getHistory()[ep.id];
+      pendingResumeSec = (prevHist && !prevHist.watched && prevHist.positionSec > 2) ? prevHist.positionSec : 0;
+
+      if (forceCloud) {
+        activateCloudTranscode(ep, "Cloud HD Decoder (All Formats)");
+        renderEpisodes();
+        updatePlayerControlsState();
+        return;
+      }
+
+      deactivateCloudTranscode();
+
+      const streamUrl = buildStreamUrl(ep, streamMode, mimeOverride);
+      if (!streamUrl) {
+        bufferingSpinner.classList.remove("visible");
+        openConnectModal();
+        return;
+      }
+
+      mainVideoBuffering = true;
+      bufferingSpinner.classList.add("visible");
+      thumbVideoEl.removeAttribute("src");
+
+      const cleanExt = (ep.ext || "mp4").toLowerCase();
+
+      // Use mpegts.js MSE hardware transmuxer for .ts / .m2ts / .mts / .flv containers
+      if ((cleanExt === "ts" || cleanExt === "m2ts" || cleanExt === "mts" || cleanExt === "flv") && window.mpegts?.isSupported()) {
+        try {
+          mpegtsPlayer = mpegts.createPlayer(
+            { type: cleanExt === "flv" ? "flv" : "mse", isLive: false, url: streamUrl },
+            { enableWorker: true, lazyLoadMaxDuration: 180, seekType: "range" }
+          );
+          mpegtsPlayer.attachMediaElement(videoEl);
+          mpegtsPlayer.on(mpegts.Events.ERROR, () => {
+            if (session !== currentPlaySession) return;
+            destroyActiveDemuxers();
+            activateCloudTranscode(ep, `Cloud HD • ${ep.ext} Transcode`);
+          });
+          mpegtsPlayer.load();
+          videoEl.play().catch(() => showHud(false));
+        } catch (_) {
+          videoEl.src = streamUrl;
+          videoEl.load();
+          videoEl.play().catch(() => showHud(false));
+        }
+      } else if (cleanExt === "m3u8" && window.Hls?.isSupported()) {
+        hlsPlayer = new Hls();
+        hlsPlayer.loadSource(streamUrl);
+        hlsPlayer.attachMedia(videoEl);
+        hlsPlayer.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (session === currentPlaySession) videoEl.play().catch(() => showHud(false));
+        });
+      } else {
+        // Trigger src + play() synchronously before any await so Android keeps User Gesture Activation!
+        videoEl.src = streamUrl;
+        videoEl.load();
+        videoEl.play().catch(() => showHud(false));
+      }
+
+      updateMediaSession(ep);
+      saveHistoryRecord(ep, { positionSec: pendingResumeSec, refreshRail: true });
+      renderEpisodes();
+      updateEngineUI();
+      showHud(true);
+
+      if (!document.fullscreenElement && !playerShell.classList.contains("theater")) {
+        playerShell.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      // Load cached poster asynchronously in parallel without blocking videoEl.play()
+      Promise.all([ThumbDB.get(`stop_${ep.id}`), ThumbDB.get(`seed_${ep.id}`)]).then(([stopSnap, seedSnap]) => {
+        if (session !== currentPlaySession) return;
+        const cachedPoster = stopSnap || seedSnap || ep.thumb || "";
+        videoEl.poster = cachedPoster;
+        thumbFallbackImg.src = cachedPoster;
+        thumbFallbackImg.style.display = cachedPoster ? "block" : "none";
+      }).catch(() => {});
+
+      syncCredsToSW();
+    }
+
+    function toggleDecoderEngine() {
+      if (!currentEpisode) return;
+      if (activeEngineMode === "cloud") {
+        showToast("Switching to Native VLC Hardware Engine...");
+        playEpisode(currentEpisode, { streamMode: "direct", isRetry: false, forceCloud: false });
+      } else {
+        showToast("Switched to Cloud HD Universal Decoder (HEVC/AC-3)");
+        activateCloudTranscode(currentEpisode, "Cloud HD Decoder (All Formats)");
+      }
+    }
+
+    document.getElementById("hudEngineBtn").onclick = (e) => { e.stopPropagation(); toggleDecoderEngine(); };
+    document.getElementById("deckEngineBtn").onclick = toggleDecoderEngine;
+    document.getElementById("cloudTryNativeBtn").onclick = () => {
+      if (currentEpisode) playEpisode(currentEpisode, { streamMode: "direct", isRetry: false, forceCloud: false });
+    };
+    document.getElementById("cloudOpenVlcBtn").onclick = () => document.getElementById("vlcExternalBtn").click();
+    document.getElementById("cloudPrevBtn").onclick = () => playAdjacentEpisode(-1);
+    document.getElementById("cloudNextBtn").onclick = () => playAdjacentEpisode(1);
+    document.getElementById("cloudFsBtn").onclick = () => toggleFullscreen();
+
+    function applyPendingResume() {
+      if (!pendingResumeSec || !isFinite(videoEl.duration)) return;
+      if (pendingResumeSec < videoEl.duration - 4) {
+        if (Math.abs(videoEl.currentTime - pendingResumeSec) > 1.5) {
+          try { videoEl.currentTime = pendingResumeSec; } catch (_) {}
+        }
+        showToast(`Resumed at ${formatTime(pendingResumeSec)}`);
+      }
+      pendingResumeSec = 0;
+    }
+
+    videoEl.addEventListener("loadedmetadata", () => {
+      if (activeEngineMode !== "native") return;
+      updateTimeReadout();
+      applyPendingResume();
+      videoEl.play().catch(() => showHud(false));
+    });
+
+    videoEl.addEventListener("canplay", () => {
+      if (activeEngineMode !== "native") return;
+      mainVideoBuffering = false;
+      bufferingSpinner.classList.remove("visible");
+      if (pendingResumeSec > 0) applyPendingResume();
+    });
+
+    const playSvg = `<polygon points="6 4 20 12 6 20 6 4"/>`;
+    const pauseSvg = `<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>`;
+    function updatePlayIcon() { document.getElementById("hudPlayIcon").innerHTML = videoEl.paused ? playSvg : pauseSvg; }
+
+    videoEl.addEventListener("waiting", () => {
+      if (activeEngineMode !== "native") return;
+      mainVideoBuffering = true;
+      bufferingSpinner.classList.add("visible");
+    });
+    videoEl.addEventListener("playing", () => {
+      if (activeEngineMode !== "native") return;
+      mainVideoBuffering = false;
+      bufferingSpinner.classList.remove("visible");
+      stageError.classList.remove("visible");
+      updatePlayIcon();
+      showHud(true);
+      requestWakeLock();
+      scheduleAudioTrackHealthCheck(currentEpisode, currentPlaySession);
+    });
+    videoEl.addEventListener("pause", () => {
+      if (activeEngineMode !== "native") return;
+      updatePlayIcon();
+      showHud(false);
+      releaseWakeLock();
+      if (currentEpisode && videoEl.currentTime > 0.5) {
+        lastSavedTime = videoEl.currentTime;
+        saveHistoryRecord(currentEpisode, { positionSec: videoEl.currentTime, captureSnap: true });
+      }
+    });
+    videoEl.addEventListener("seeked", () => {
+      if (activeEngineMode !== "native") return;
+      if (currentEpisode && isFinite(videoEl.currentTime)) {
+        lastSavedTime = videoEl.currentTime;
+        saveHistoryRecord(currentEpisode, { positionSec: videoEl.currentTime, captureSnap: true });
+      }
+    });
+
+    function showStageError(title, sub) {
+      mainVideoBuffering = false;
+      bufferingSpinner.classList.remove("visible");
+      document.getElementById("stageErrorTitle").textContent = title;
+      document.getElementById("stageErrorSub").textContent = sub;
+      stageError.classList.add("visible");
+    }
+
+    // 4-Stage Smart Stream & Codec Failover (Zero "Browser Cannot Decode Track" Dead Ends!)
+    videoEl.addEventListener("error", async () => {
+      if (!currentEpisode || activeEngineMode === "cloud") return;
+      const failedSession = currentPlaySession;
+      const ep = currentEpisode;
+      mainVideoBuffering = false;
+      bufferingSpinner.classList.remove("visible");
+
+      // Stage 0 -> Stage 1: Try Direct Google Drive HTTP/3 Hardware Stream (bypasses Service Worker)
+      if (streamRetryStage === 0) {
+        streamRetryStage = 1;
+        return playEpisode(ep, { streamMode: "direct", isRetry: true });
+      }
+
+      // Stage 1 -> Stage 2: Try Container MIME Remap via Service Worker (video/x-matroska <-> video/webm <-> video/mp4)
+      if (streamRetryStage === 1 && navigator.serviceWorker?.controller) {
+        streamRetryStage = 2;
+        const ext = (ep.ext || "").toLowerCase();
+        const altMime = ext === "mp4" ? "webm" : "mp4";
+        return playEpisode(ep, { streamMode: "sw", mimeOverride: altMime, isRetry: true });
+      }
+
+      // Probe HTTP status if both native direct and SW remux failed
+      let httpStatus = 0;
+      try {
+        const probeUrl = buildDirectDriveApiUrl(ep);
+        if (probeUrl) {
+          const probe = await fetch(probeUrl, { headers: { Range: "bytes=0-1" } });
+          httpStatus = probe.status;
+        }
+      } catch (_) {}
+      if (failedSession !== currentPlaySession) return;
+
+      if (httpStatus === 401 && streamRetryStage < 3) {
+        streamRetryStage = 3;
+        await setAuth("", 0);
+        try {
+          await initAndRequestToken("", true);
+          if (failedSession !== currentPlaySession) return;
+          return playEpisode(ep, { streamMode: "direct", isRetry: true });
+        } catch (_) {
+          // Even if OAuth token expired, Cloud HD Preview works if logged into Google in browser
+          activateCloudTranscode(ep, "Cloud HD • Session Fallback");
+          return;
+        }
+      }
+
+      // Stage 3: Automatic Failover to In-Stage Cloud HD Transcode Decoder (plays HEVC, 10-bit, AC-3, DTS, MKV, AVI, WMV!)
+      const codecLabel = ep.hasHevcOrSurroundHint ? "Cloud HD • HEVC/AC-3 Decoded" : `Cloud HD • ${ep.ext} Decoded`;
+      activateCloudTranscode(ep, codecLabel);
+      showToast(`Auto-switched to Cloud HD Decoder (${ep.ext})`);
+    });
+
+    document.getElementById("errorCloudBtn").onclick = () => {
+      if (currentEpisode) activateCloudTranscode(currentEpisode, "Cloud HD Decoder (All Formats)");
+    };
+    document.getElementById("errorRetryBtn").onclick = () => {
+      if (currentEpisode) playEpisode(currentEpisode, { streamMode: "direct", isRetry: false });
+    };
+    document.getElementById("errorVlcBtn").onclick = () => document.getElementById("vlcExternalBtn").click();
+
+    function updateTimeReadout() {
+      const cur = videoEl.currentTime || 0;
+      const dur = videoEl.duration || 0;
+      document.getElementById("timeCurrent").textContent = formatTime(cur);
+      document.getElementById("timeTotal").textContent = showRemainingTime && dur > 0
+        ? `-${formatTime(Math.max(0, dur - cur))}`
+        : formatTime(dur);
+    }
+
+    document.getElementById("hudTimeToggle").onclick = (e) => {
+      e.stopPropagation();
+      showRemainingTime = !showRemainingTime;
+      updateTimeReadout();
+      showHud(true);
+    };
+
+    let rafProgressPending = false;
+    videoEl.addEventListener("timeupdate", () => {
+      if (!currentEpisode || activeEngineMode !== "native" || !isFinite(videoEl.duration) || !videoEl.duration) return;
+      if (!rafProgressPending) {
+        rafProgressPending = true;
+        requestAnimationFrame(() => {
+          rafProgressPending = false;
+          if (!isScrubbing && isFinite(videoEl.duration) && videoEl.duration > 0) {
+            const pct = (videoEl.currentTime / videoEl.duration) * 100;
+            document.getElementById("seekProgress").style.width = `${pct}%`;
+            document.getElementById("seekThumb").style.left = `${pct}%`;
+            updateTimeReadout();
+          }
+          if (videoEl.buffered.length && isFinite(videoEl.duration) && videoEl.duration > 0) {
+            const bufEnd = videoEl.buffered.end(videoEl.buffered.length - 1);
+            document.getElementById("seekBuffered").style.width = `${Math.min(100, (bufEnd / videoEl.duration) * 100)}%`;
+          }
+        });
+      }
+
+      // Exact-time saving: every 2 seconds (forward OR backward!)
+      if (Math.abs(videoEl.currentTime - lastSavedTime) >= 2) {
+        lastSavedTime = videoEl.currentTime;
+        const now = Date.now();
+        const shouldSnap = now - lastSnapAt >= 8000;
+        if (shouldSnap) lastSnapAt = now;
+        saveHistoryRecord(currentEpisode, {
+          positionSec: videoEl.currentTime,
+          captureSnap: shouldSnap,
+          refreshRail: shouldSnap
+        });
+      }
+    });
+
+    // Guarantee exact time saved when leaving, backgrounding, or refreshing page
+    function flushCurrentPlaybackState() {
+      if (currentEpisode && activeEngineMode === "native" && videoEl.currentTime > 0.5) {
+        saveHistoryRecord(currentEpisode, {
+          positionSec: videoEl.currentTime,
+          captureSnap: true,
+          refreshRail: false
+        });
+      }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        flushCurrentPlaybackState();
+        releaseWakeLock();
+      } else if (currentEpisode && (!videoEl.paused || activeEngineMode === "cloud")) {
+        requestWakeLock();
+      }
+    });
+    window.addEventListener("pagehide", flushCurrentPlaybackState);
+    window.addEventListener("beforeunload", flushCurrentPlaybackState);
+
+    videoEl.addEventListener("ended", () => {
+      releaseWakeLock();
+      if (currentEpisode) {
+        saveHistoryRecord(currentEpisode, { watched: true, positionSec: 0, captureSnap: true });
+        playAdjacentEpisode(1);
+      }
+    });
+
+    document.getElementById("hudPlayBtn").onclick = (e) => {
+      e.stopPropagation();
+      if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause();
+      showHud(true);
+    };
+    document.getElementById("hudRewBtn").onclick = (e) => { e.stopPropagation(); seekBy(-10); };
+    document.getElementById("hudFwdBtn").onclick = (e) => { e.stopPropagation(); seekBy(10); };
+    document.getElementById("hudPrevBtn").onclick = (e) => { e.stopPropagation(); playAdjacentEpisode(-1); };
+    document.getElementById("hudNextBtn").onclick = (e) => { e.stopPropagation(); playAdjacentEpisode(1); };
+
+    function seekBy(delta) {
+      if (!isFinite(videoEl.duration)) return;
+      videoEl.currentTime = Math.max(0, Math.min(videoEl.duration, videoEl.currentTime + delta));
+      showHud(true);
+    }
+
+    // =====================================================
+    // TIMELINE SCRUBBER WITH LIVE FRAME THUMBNAIL PREVIEW
+    // =====================================================
+    const seekWrap = document.getElementById("seekWrap");
+    const timelinePreview = document.getElementById("timelinePreview");
+    const thumbTimeEl = document.getElementById("thumbTime");
+    let isScrubbing = false;
+    let lastThumbSeekAt = 0;
+
+    function ensureThumbStream() {
+      if (!currentEpisode || thumbStreamLoadedId === currentEpisode.id) return;
+      // Avoid opening a duplicate multi-hundred-MB connection while main video is still buffering or for huge >450MB files
+      if (mainVideoBuffering || videoEl.readyState < 3) return;
+      if (Number(currentEpisode.size || 0) > 450 * 1024 * 1024) return;
+      thumbStreamLoadedId = currentEpisode.id;
+      thumbVideoEl.src = videoEl.src;
+      thumbVideoEl.load();
+    }
+
+    function updateScrubPreview(clientX, commitSeek = false) {
+      if (!isFinite(videoEl.duration) || !videoEl.duration) return;
+      ensureThumbStream();
+      const rect = seekWrap.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const targetSec = ratio * videoEl.duration;
+
+      const previewW = timelinePreview.offsetWidth || 140;
+      const halfW = previewW / 2 + 4;
+      const clampedPx = Math.max(halfW, Math.min(Math.max(halfW, rect.width - halfW), ratio * rect.width));
+      timelinePreview.style.left = `${clampedPx}px`;
+      timelinePreview.classList.add("show");
+      thumbTimeEl.textContent = formatTime(targetSec);
+
+      document.getElementById("seekProgress").style.width = `${ratio * 100}%`;
+      document.getElementById("seekThumb").style.left = `${ratio * 100}%`;
+      document.getElementById("timeCurrent").textContent = formatTime(targetSec);
+
+      const now = Date.now();
+      if (now - lastThumbSeekAt > 140 && thumbVideoEl.readyState >= 1) {
+        lastThumbSeekAt = now;
+        try { thumbVideoEl.currentTime = targetSec; } catch (_) {}
+      }
+
+      if (commitSeek) {
+        try { videoEl.currentTime = targetSec; } catch (_) {}
+      }
+    }
+
+    function finishScrubbing(e, commit = true) {
+      if (!isScrubbing) return;
+      if (e) e.stopPropagation();
+      if (commit && e && typeof e.clientX === "number") {
+        updateScrubPreview(e.clientX, true);
+      }
+      isScrubbing = false;
+      timelinePreview.classList.remove("show");
+      showHud(true);
+    }
+
+    seekWrap.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      isScrubbing = true;
+      try { seekWrap.setPointerCapture(e.pointerId); } catch (_) {}
+      clearTimeout(hudHideTimer);
+      updateScrubPreview(e.clientX, false);
+    });
+    seekWrap.addEventListener("pointermove", (e) => {
+      if (isScrubbing) { e.stopPropagation(); updateScrubPreview(e.clientX, false); }
+      else if (e.pointerType === "mouse" && videoEl.duration) updateScrubPreview(e.clientX, false);
+    });
+    seekWrap.addEventListener("pointerup", (e) => finishScrubbing(e, true));
+    seekWrap.addEventListener("pointercancel", (e) => finishScrubbing(e, false));
+    seekWrap.addEventListener("pointerleave", () => { if (!isScrubbing) timelinePreview.classList.remove("show"); });
+
+    // =====================================================
+    // VLC TOUCH GESTURES (DOUBLE-TAP ±10s, SWIPE B/V/SEEK)
+    // =====================================================
+    (function setupVlcTouchGestures() {
+      const osd = document.getElementById("gestureOsd");
+      const mBright = document.getElementById("meterBrightness");
+      const mVol = document.getElementById("meterVolume");
+      const dtLeft = document.getElementById("dtLeft");
+      const dtRight = document.getElementById("dtRight");
+
+      let startX = 0, startY = 0, gestureMode = null;
+      let startVal = 1, startSeekTime = 0, targetSeekTime = 0;
+      let tapCount = 0, tapTimer = null, lastTapSide = null, skipAccum = 0;
+      let lastTouchAt = 0;
+
+      function flashOsd(text) {
+        osd.textContent = text;
+        osd.classList.add("visible");
+        clearTimeout(osd._t);
+        osd._t = setTimeout(() => osd.classList.remove("visible"), 750);
+      }
+
+      function hideMeters() {
+        clearTimeout(mBright._t); clearTimeout(mVol._t);
+        mBright._t = setTimeout(() => mBright.classList.remove("show"), 650);
+        mVol._t = setTimeout(() => mVol.classList.remove("show"), 650);
+      }
+
+      function triggerDoubleTap(side) {
+        const delta = side === "left" ? -10 : 10;
+        skipAccum = lastTapSide === side ? skipAccum + delta : delta;
+        lastTapSide = side;
+        seekBy(delta);
+
+        const el = side === "left" ? dtLeft : dtRight;
+        const txt = side === "left" ? document.getElementById("dtLeftTxt") : document.getElementById("dtRightTxt");
+        txt.textContent = skipAccum > 0 ? `+${skipAccum}s` : `${skipAccum}s`;
+        el.classList.add("show");
+        clearTimeout(el._t);
+        el._t = setTimeout(() => { el.classList.remove("show"); skipAccum = 0; lastTapSide = null; }, 620);
+      }
+
+      function isInteractiveControl(target) {
+        return Boolean(
+          target.closest("button") ||
+          target.closest("#seekWrap") ||
+          target.closest("#audioCodecBanner") ||
+          target.closest("#cloudTranscodeWrap") ||
+          target.closest("#stageError")
+        );
+      }
+
+      function onTouchStart(e) {
+        if (isLocked || !currentEpisode || activeEngineMode === "cloud" || e.touches.length !== 1) return;
+        if (isInteractiveControl(e.target)) return;
+        lastTouchAt = Date.now();
+        const rect = videoStage.getBoundingClientRect();
+        startX = e.touches[0].clientX - rect.left;
+        startY = e.touches[0].clientY - rect.top;
+        gestureMode = null;
+        startSeekTime = videoEl.currentTime || 0;
+        targetSeekTime = startSeekTime;
+      }
+
+      function onTouchMove(e) {
+        if (isLocked || !currentEpisode || activeEngineMode === "cloud" || e.touches.length !== 1) return;
+        if (isInteractiveControl(e.target)) return;
+        const rect = videoStage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dx = (e.touches[0].clientX - rect.left) - startX;
+        const dy = startY - (e.touches[0].clientY - rect.top);
+
+        if (!gestureMode) {
+          if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+            gestureMode = "seek";
+            ensureThumbStream();
+          } else {
+            gestureMode = startX < rect.width * 0.5 ? "brightness" : "volume";
+            startVal = gestureMode === "brightness" ? brightnessLevel : videoEl.volume;
+          }
+        }
+
+        if (gestureMode === "brightness") {
+          brightnessLevel = Math.max(0.2, Math.min(1.3, startVal + dy / (rect.height * 0.85)));
+          videoEl.style.filter = `brightness(${brightnessLevel})`;
+          const pct = Math.round(((brightnessLevel - 0.2) / 1.1) * 100);
+          document.getElementById("meterBrightFill").style.height = `${pct}%`;
+          document.getElementById("meterBrightVal").textContent = `${pct}%`;
+          mBright.classList.add("show");
+          hideMeters();
+        } else if (gestureMode === "volume") {
+          videoEl.muted = false;
+          videoEl.volume = Math.max(0, Math.min(1, startVal + dy / (rect.height * 0.85)));
+          syncMuteIcon();
+          const pct = Math.round(videoEl.volume * 100);
+          document.getElementById("meterVolFill").style.height = `${pct}%`;
+          document.getElementById("meterVolVal").textContent = `${pct}%`;
+          mVol.classList.add("show");
+          hideMeters();
+        } else if (gestureMode === "seek" && isFinite(videoEl.duration)) {
+          const secOffset = Math.round((dx / rect.width) * 120);
+          targetSeekTime = Math.max(0, Math.min(videoEl.duration, startSeekTime + secOffset));
+          flashOsd(`${secOffset >= 0 ? "+" : ""}${secOffset}s (${formatTime(targetSeekTime)})`);
+          const now = Date.now();
+          if (now - lastThumbSeekAt > 140 && thumbVideoEl.readyState >= 1) {
+            lastThumbSeekAt = now;
+            try { thumbVideoEl.currentTime = targetSeekTime; } catch (_) {}
+          }
+          timelinePreview.style.left = "50%";
+          thumbTimeEl.textContent = formatTime(targetSeekTime);
+          timelinePreview.classList.add("show");
+        }
+      }
+
+      function onTouchEnd(e) {
+        if (isLocked || !currentEpisode || activeEngineMode === "cloud") return;
+        if (isInteractiveControl(e.target)) return;
+        lastTouchAt = Date.now();
+
+        if (gestureMode === "seek") {
+          try { videoEl.currentTime = targetSeekTime; } catch (_) {}
+          timelinePreview.classList.remove("show");
+          gestureMode = null;
+          return;
+        }
+        if (gestureMode) { gestureMode = null; return; }
+
+        const rect = videoStage.getBoundingClientRect();
+        const side = startX < rect.width * 0.36 ? "left" : startX > rect.width * 0.64 ? "right" : "center";
+        tapCount++;
+        if (tapCount === 1) {
+          tapTimer = setTimeout(() => { toggleHud(); tapCount = 0; }, 220);
+        } else {
+          clearTimeout(tapTimer);
+          tapCount = 0;
+          if (side === "center") {
+            if (videoEl.paused) videoEl.play().catch(() => {}); else videoEl.pause();
+          } else {
+            triggerDoubleTap(side);
+          }
+        }
+      }
+
+      [gestureLayer, vlcHud].forEach((el) => {
+        el.addEventListener("touchstart", onTouchStart, { passive: true });
+        el.addEventListener("touchmove", onTouchMove, { passive: true });
+        el.addEventListener("touchend", onTouchEnd, { passive: true });
+      });
+
+      gestureLayer.addEventListener("click", () => { if (Date.now() - lastTouchAt >= 500) toggleHud(); });
+      vlcHud.addEventListener("click", (e) => { if (Date.now() - lastTouchAt >= 500 && e.target === vlcHud) toggleHud(); });
+    })();
+
+    /* =========================================================
+       9. FULLSCREEN (ON videoStage), ROTATE, SPEED, ASPECT & EXTERNAL VLC
+    ========================================================= */
+    const fsExpandSvg = `<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>`;
+    const fsCompressSvg = `<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>`;
+
+    function updateFsIcon() {
+      const inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement || playerShell.classList.contains("theater"));
+      document.getElementById("hudFsIcon").innerHTML = inFs ? fsCompressSvg : fsExpandSvg;
+      if (inFs) showHud(true);
+    }
+    document.addEventListener("fullscreenchange", updateFsIcon);
+    document.addEventListener("webkitfullscreenchange", updateFsIcon);
+
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+          if (screen.orientation?.unlock) try { screen.orientation.unlock(); } catch (_) {}
+          return;
+        }
+        if (videoStage.requestFullscreen) {
+          await videoStage.requestFullscreen({ navigationUI: "hide" });
+          if (screen.orientation?.lock) screen.orientation.lock("landscape").catch(() => {});
+          showHud(true);
+        } else if (videoStage.webkitRequestFullscreen) {
+          videoStage.webkitRequestFullscreen();
+          showHud(true);
+        } else {
+          toggleTheater();
+        }
+      } catch (_) {
+        toggleTheater();
+      }
+    }
+
+    document.getElementById("hudFsBtn").onclick = (e) => { e.stopPropagation(); toggleFullscreen(); };
+    document.getElementById("deckFsBtn").onclick = toggleFullscreen;
+
+    document.getElementById("hudRotateBtn").onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        if (!document.fullscreenElement) await toggleFullscreen();
+        if (screen.orientation?.lock) {
+          const next = screen.orientation.type.startsWith("landscape") ? "portrait" : "landscape";
+          await screen.orientation.lock(next);
+        }
+      } catch (_) { showToast("Rotate device to switch orientation"); }
+    };
+
+    document.getElementById("hudPipBtn").onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else if (videoEl.requestPictureInPicture) await videoEl.requestPictureInPicture();
+      } catch (_) { showToast("Picture-in-Picture unavailable"); }
+    };
+
+    const speeds = [1, 1.25, 1.5, 2, 0.75];
+    let speedIdx = 0;
+    document.getElementById("hudSpeedBtn").onclick = (e) => {
+      e.stopPropagation();
+      speedIdx = (speedIdx + 1) % speeds.length;
+      videoEl.playbackRate = speeds[speedIdx];
+      document.getElementById("hudSpeedBtn").textContent = `${speeds[speedIdx]}x`;
+      showToast(`Speed ${speeds[speedIdx]}x`);
+      showHud(true);
+    };
+
+    const ratios = [
+      { cls: "", label: "Fit" },
+      { cls: "ratio-fill", label: "Fill" },
+      { cls: "ratio-stretch", label: "16:9" },
+      { cls: "ratio-cinema", label: "21:9" },
+      { cls: "ratio-classic", label: "4:3" }
+    ];
+    let ratioIdx = 0;
+    document.getElementById("hudAspectBtn").onclick = (e) => {
+      e.stopPropagation();
+      ratioIdx = (ratioIdx + 1) % ratios.length;
+      ratios.forEach((r) => { if (r.cls) videoStage.classList.remove(r.cls); });
+      if (ratios[ratioIdx].cls) videoStage.classList.add(ratios[ratioIdx].cls);
+      document.getElementById("hudAspectBtn").textContent = ratios[ratioIdx].label;
+      showToast(`Aspect: ${ratios[ratioIdx].label}`);
+      showHud(true);
+    };
+
+    function syncMuteIcon() {
+      const isMuted = videoEl.muted || videoEl.volume === 0;
+      document.getElementById("hudMuteIcon").innerHTML = isMuted
+        ? `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>`
+        : `<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>`;
+    }
+
+    document.getElementById("hudMuteBtn").onclick = (e) => {
+      e.stopPropagation();
+      videoEl.muted = !videoEl.muted;
+      if (!videoEl.muted && videoEl.volume === 0) videoEl.volume = 1;
+      syncMuteIcon();
+      showHud(true);
+    };
+
+    const dims = [0, 0.25, 0.45, 0.65];
+    let dimIdx = 0;
+    document.getElementById("nightBtn").onclick = () => {
+      dimIdx = (dimIdx + 1) % dims.length;
+      document.getElementById("dimmerOverlay").style.opacity = dims[dimIdx];
+      document.getElementById("nightLabel").textContent = `Dimmer: ${Math.round(dims[dimIdx] * 100)}%`;
+      document.getElementById("nightBtn").classList.toggle("active", dimIdx > 0);
+    };
+
+    const sleeps = [0, 15, 30, 60];
+    let sleepIdx = 0, sleepEndAt = 0, sleepTicker = null;
+    document.getElementById("sleepBtn").onclick = () => {
+      sleepIdx = (sleepIdx + 1) % sleeps.length;
+      clearInterval(sleepTicker);
+      const mins = sleeps[sleepIdx];
+      const btn = document.getElementById("sleepBtn");
+      const label = document.getElementById("sleepLabel");
+      if (!mins) { label.textContent = "Sleep: Off"; btn.classList.remove("active"); return; }
+      sleepEndAt = Date.now() + mins * 60000;
+      btn.classList.add("active");
+      const tick = () => {
+        const leftSec = Math.max(0, Math.round((sleepEndAt - Date.now()) / 1000));
+        if (leftSec <= 0) {
+          clearInterval(sleepTicker);
+          videoEl.pause();
+          if (activeEngineMode === "cloud") deactivateCloudTranscode();
+          sleepIdx = 0; label.textContent = "Sleep: Off"; btn.classList.remove("active");
+          showToast("Sleep timer paused playback");
+        } else { label.textContent = `Sleep: ${formatTime(leftSec)}`; }
+      };
+      tick();
+      sleepTicker = setInterval(tick, 1000);
+    };
+
+    function toggleTheater() {
+      const entering = !playerShell.classList.contains("theater");
+      if (entering) {
+        playerShell.classList.add("theater");
+        document.getElementById("theaterBtn").classList.add("active");
+        document.body.classList.add("no-scroll");
+        Overlay.ensureHistoryState();
+      } else {
+        playerShell.classList.remove("theater");
+        document.getElementById("theaterBtn").classList.remove("active");
+        Overlay.syncBodyScroll();
+      }
+      updateFsIcon();
+    }
+    document.getElementById("theaterBtn").onclick = toggleTheater;
+
+    // External VLC Launcher (Now supports OAuth access_token directly for private files!)
+    function getExternalVlcUrl(ep) {
+      const directApi = buildDirectDriveApiUrl(ep);
+      if (directApi) return directApi;
+      return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(ep.id)}&export=download&confirm=t`;
+    }
+
+    document.getElementById("vlcExternalBtn").onclick = () => {
+      if (!currentEpisode) return;
+      const cfg = getConfig();
+      const hasAuth = hasValidToken();
+      document.getElementById("vlcHintText").innerHTML = (hasAuth || cfg.apiKey)
+        ? `Ready to stream <b>${escapeHtml(currentEpisode.rawName)}.${escapeHtml(currentEpisode.ext.toLowerCase())}</b> directly inside Android VLC with full hardware HEVC / AC-3 / DTS decoding.`
+        : `Tap <b>Launch VLC App</b> for public links, or sign in with Google Drive so VLC receives an authenticated direct stream URL.`;
+      Overlay.open("vlcModal");
+    };
+
+    document.getElementById("vlcLaunchDirectBtn").onclick = () => {
+      if (!currentEpisode) return;
+      const directUrl = getExternalVlcUrl(currentEpisode);
+      if (/Android/i.test(navigator.userAgent)) {
+        const cleanHostPath = directUrl.replace(/^https?:\/\//, "");
+        window.location.href = `intent://${cleanHostPath}#Intent;scheme=https;action=android.intent.action.VIEW;package=org.videolan.vlc;type=video/*;S.title=${encodeURIComponent(currentEpisode.rawName)};end`;
+      } else {
+        window.open(directUrl, "_blank");
+      }
+    };
+    document.getElementById("vlcOpenDriveAppBtn").onclick = () => {
+      if (currentEpisode) window.open(`https://drive.google.com/file/d/${encodeURIComponent(currentEpisode.id)}/view`, "_blank");
+    };
+    document.getElementById("vlcDownloadM3uBtn").onclick = () => {
+      if (!currentEpisode) return;
+      const m3u = `#EXTM3U\n#EXTINF:-1,${currentEpisode.rawName}\n${getExternalVlcUrl(currentEpisode)}\n`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([m3u], { type: "audio/x-mpegurl" }));
+      a.download = `${currentEpisode.rawName}.m3u`;
+      a.click();
+      showToast("Saved .m3u — open it with VLC");
+    };
+    document.getElementById("vlcCopyUrlBtn").onclick = async () => {
+      if (!currentEpisode) return;
+      try { await navigator.clipboard.writeText(getExternalVlcUrl(currentEpisode)); showToast("Authenticated Stream URL copied"); }
+      catch (_) { showToast("Clipboard blocked"); }
+    };
+
+    /* =========================================================
+       10. LIBRARY RENDERING
+    ========================================================= */
+    function renderShows() {
+      const tabs = document.getElementById("showTabs");
+      if (!libraryData.length) {
+        tabs.innerHTML = "";
+        document.getElementById("seasonStrip").innerHTML = "";
+        document.getElementById("episodeGrid").innerHTML = "";
+        return;
+      }
+      if (activeShowIdx >= libraryData.length) activeShowIdx = 0;
+
+      tabs.innerHTML = libraryData.map((s, idx) => `
+        <button type="button" class="show-tab ${idx === activeShowIdx ? "active" : ""}" data-show="${idx}">
+          <span>${escapeHtml(s.name)}</span>
+          <span style="opacity:0.78; font-weight:600;">(${s.episodes.length})</span>
+        </button>
+      `).join("");
+
+      activeGroupKey = "";
+      renderGroups();
+    }
+
+    function getGroupedMap(episodes) {
+      const map = new Map();
+      for (const ep of episodes) {
+        const key = groupMode === "season" ? ep.seasonKey : ep.folderName;
+        const label = groupMode === "season" ? ep.seasonLabel : `Folder ${ep.folderName}`;
+        if (!map.has(key)) map.set(key, { key, label, items: [] });
+        map.get(key).items.push(ep);
+      }
+      const arr = Array.from(map.values());
+      if (groupMode === "folder") arr.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+      return arr;
+    }
+
+    function renderGroups() {
+      const show = libraryData[activeShowIdx];
+      const strip = document.getElementById("seasonStrip");
+      if (!show) return;
+
+      const groups = getGroupedMap(show.episodes);
+      if (!activeGroupKey || !groups.some((g) => g.key === activeGroupKey)) activeGroupKey = groups[0]?.key || "";
+
+      const hist = getHistory();
+      strip.innerHTML = groups.map((g) => {
+        const watchedCount = g.items.filter((e) => hist[e.id]?.watched).length;
+        return `
+          <button type="button" class="season-pill ${g.key === activeGroupKey ? "active" : ""}" data-group="${escapeHtml(g.key)}">
+            ${escapeHtml(g.label)} (${watchedCount}/${g.items.length})
+          </button>
+        `;
+      }).join("");
+
+      const activePill = strip.querySelector(".season-pill.active");
+      if (activePill) activePill.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+
+      visibleLimit = 60;
+      renderEpisodes();
+    }
+
+    window.handleCardThumbError = function(imgEl, epId) {
+      imgEl.style.opacity = 0;
+      const ep = findEpisodeById(epId);
+      if (ep) SeedThumbEngine.enqueue(ep, true);
+    };
+
+    function renderEpisodes() {
+      const show = libraryData[activeShowIdx];
+      const grid = document.getElementById("episodeGrid");
+      const loadWrap = document.getElementById("loadMoreWrap");
+      if (!show) return;
+
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const hist = getHistory();
+
+      filteredEpisodes = show.episodes.filter((ep) => {
+        const key = groupMode === "season" ? ep.seasonKey : ep.folderName;
+        if (!query && key !== activeGroupKey) return false;
+        const h = hist[ep.id];
+        if (statusFilter === "watched" && !h?.watched) return false;
+        if (statusFilter === "unwatched" && (h?.watched || (h?.positionSec || 0) > 5)) return false;
+        if (statusFilter === "progress" && (h?.watched || !(h?.positionSec > 5))) return false;
+        if (query) {
+          return (
+            ep.rawName.toLowerCase().includes(query) ||
+            ep.displayTitle.toLowerCase().includes(query) ||
+            ep.seasonLabel.toLowerCase().includes(query) ||
+            ep.folderName.toLowerCase().includes(query) ||
+            (ep.ext || "").toLowerCase().includes(query) ||
+            (ep.qualityBadge || "").toLowerCase().includes(query)
+          );
+        }
+        return true;
+      });
+
+      if (!filteredEpisodes.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:24px; background:var(--surface); border:1px solid var(--border); border-radius:14px; color:var(--muted); font-size:13px;">No matching episodes in this view.</div>`;
+        loadWrap.style.display = "none";
+        return;
+      }
+
+      const slice = filteredEpisodes.slice(0, visibleLimit);
+      grid.innerHTML = slice.map((ep) => {
+        const h = hist[ep.id];
+        const isPlaying = currentEpisode?.id === ep.id;
+        const durSec = ep.durationMs ? ep.durationMs / 1000 : (h?.durationSec || 0);
+        const seedTimeLabel = (!ep.thumb && durSec > 0) ? formatTime(durSec * (ep.seedRatio || 0.42)) : "";
+        let pct = 0;
+        if (h?.watched) pct = 100;
+        else if (h?.positionSec && durSec) pct = Math.min(96, Math.round((h.positionSec / durSec) * 100));
+
+        const badgeClass = isPlaying ? "playing-badge" : h?.watched ? "watched-badge" : "";
+        const badgeText = isPlaying ? "PLAYING" : h?.watched ? "WATCHED" : escapeHtml(ep.ext);
+
+        return `
+          <article class="ep-card ${isPlaying ? "playing" : ""} ${h?.watched ? "watched" : ""}" data-ep-id="${escapeHtml(ep.id)}">
+            <div class="ep-thumb">
+              <div class="ep-thumb-fallback">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </div>
+              <img data-card-thumb="${escapeHtml(ep.id)}" src="${escapeHtml(ep.thumb || "")}" alt="" loading="lazy" referrerpolicy="no-referrer" style="${ep.thumb ? "" : "opacity:0;"}" onload="this.style.opacity=1" onerror="window.handleCardThumbError(this, '${escapeHtml(ep.id)}')" />
+              ${ep.qualityBadge ? `<span class="ep-thumb-qual">${escapeHtml(ep.qualityBadge)}</span>` : ""}
+              <span class="ep-thumb-badge ${badgeClass}">${badgeText}</span>
+              ${seedTimeLabel ? `<span class="ep-thumb-seed">@ ${seedTimeLabel}</span>` : ""}
+              ${durSec ? `<span class="ep-thumb-dur">${formatTime(durSec)}</span>` : ""}
+              ${pct > 0 ? `<div class="ep-progress" style="width:${pct}%"></div>` : ""}
+            </div>
+            <div class="ep-body">
+              <div class="ep-title">${escapeHtml(ep.seasonKey)} • ${escapeHtml(ep.displayTitle)}</div>
+              <div class="ep-raw">${escapeHtml(ep.rawName)}</div>
+              <div class="ep-meta-line">
+                <span>${escapeHtml(ep.folderName)}</span>
+                <span>${formatBytes(ep.size)}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".ep-card").forEach((card) => cardObserver.observe(card));
+      loadWrap.style.display = filteredEpisodes.length > visibleLimit ? "block" : "none";
+    }
+
+    /* =========================================================
+       11. OVERLAYS & EVENT WIRING (FIXED ANDROID BACK & MODAL STACK)
+    ========================================================= */
+    const Overlay = {
+      hasHistoryEntry: false,
+      ensureHistoryState() {
+        if (!this.hasHistoryEntry) {
+          try { history.pushState({ drivevlcOverlay: true }, ""); this.hasHistoryEntry = true; } catch (_) {}
+        }
+      },
+      syncBodyScroll() {
+        const anyOpenModal = Boolean(document.querySelector(".modal-backdrop.open"));
+        const inTheater = playerShell.classList.contains("theater");
+        document.body.classList.toggle("no-scroll", anyOpenModal || inTheater);
+      },
+      open(modalId) {
+        document.getElementById(modalId)?.classList.add("open");
+        this.syncBodyScroll();
+        this.ensureHistoryState();
+      },
+      closeModal(modalId) {
+        document.getElementById(modalId)?.classList.remove("open");
+        this.syncBodyScroll();
+      },
+      closeTopOrAll(fromPop = false) {
+        const openModals = Array.from(document.querySelectorAll(".modal-backdrop.open"));
+        if (openModals.length > 0) {
+          openModals[openModals.length - 1].classList.remove("open");
+          this.syncBodyScroll();
+          if (fromPop && (openModals.length > 1 || playerShell.classList.contains("theater"))) {
+            this.hasHistoryEntry = false;
+            this.ensureHistoryState();
+          } else if (fromPop) {
+            this.hasHistoryEntry = false;
+          }
+          return;
+        }
+        if (playerShell.classList.contains("theater")) {
+          playerShell.classList.remove("theater");
+          document.getElementById("theaterBtn").classList.remove("active");
+          updateFsIcon();
+        }
+        this.syncBodyScroll();
+        this.hasHistoryEntry = false;
+      },
+      closeAll() {
+        document.querySelectorAll(".modal-backdrop.open").forEach((m) => m.classList.remove("open"));
+        this.syncBodyScroll();
+      }
+    };
+
+    window.addEventListener("popstate", () => Overlay.closeTopOrAll(true));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") Overlay.closeTopOrAll(false); });
+    document.querySelectorAll(".modal-backdrop").forEach((b) => {
+      b.addEventListener("click", (e) => { if (e.target === b) Overlay.closeModal(b.id); });
+    });
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.onclick = () => Overlay.closeModal(btn.dataset.close);
+    });
+
+    function updatePlayerControlsState() {
+      const hasEp = Boolean(currentEpisode);
+      document.getElementById("markWatchedBtn").disabled = !hasEp;
+      document.getElementById("vlcExternalBtn").disabled = !hasEp;
+      document.getElementById("deckEngineBtn").disabled = !hasEp;
+      if (!hasEp) {
+        document.getElementById("prevEpBtn").disabled = true;
+        document.getElementById("nextEpBtn").disabled = true;
+        document.getElementById("doneNextBtn").disabled = true;
+        return;
+      }
+      const show = libraryData.find((s) => s.id === currentEpisode.showId);
+      const idx = show?.episodes.findIndex((e) => e.id === currentEpisode.id) ?? -1;
+      document.getElementById("prevEpBtn").disabled = idx <= 0;
+      document.getElementById("nextEpBtn").disabled = idx < 0 || idx >= show.episodes.length - 1;
+      document.getElementById("doneNextBtn").disabled = idx < 0 || idx >= show.episodes.length - 1;
+
+      const isWatched = getHistory()[currentEpisode.id]?.watched;
+      document.getElementById("markWatchedBtn").classList.toggle("watched-on", Boolean(isWatched));
+      document.getElementById("watchedLabel").textContent = isWatched ? "Watched" : "Mark Watched";
+    }
+
+    function playAdjacentEpisode(offset) {
+      if (!currentEpisode) return;
+      const show = libraryData.find((s) => s.id === currentEpisode.showId);
+      const idx = show?.episodes.findIndex((e) => e.id === currentEpisode.id) ?? -1;
+      const target = show?.episodes[idx + offset];
+      if (target) playEpisode(target);
+    }
+
+    document.getElementById("prevEpBtn").onclick = () => playAdjacentEpisode(-1);
+    document.getElementById("nextEpBtn").onclick = () => playAdjacentEpisode(1);
+    document.getElementById("doneNextBtn").onclick = () => {
+      if (!currentEpisode) return;
+      saveHistoryRecord(currentEpisode, { watched: true, positionSec: 0, captureSnap: true });
+      playAdjacentEpisode(1);
+    };
+    document.getElementById("markWatchedBtn").onclick = () => {
+      if (!currentEpisode) return;
+      saveHistoryRecord(currentEpisode, { watched: !getHistory()[currentEpisode.id]?.watched });
+      renderGroups();
+    };
+
+    document.getElementById("showTabs").onclick = (e) => {
+      const btn = e.target.closest("[data-show]");
+      if (btn) { activeShowIdx = Number(btn.dataset.show); renderShows(); }
+    };
+    document.getElementById("seasonStrip").onclick = (e) => {
+      const btn = e.target.closest("[data-group]");
+      if (btn) { activeGroupKey = btn.dataset.group; renderGroups(); }
+    };
+    document.getElementById("statusFilterBar").onclick = (e) => {
+      const chip = e.target.closest("[data-filter]");
+      if (!chip) return;
+      statusFilter = chip.dataset.filter;
+      document.querySelectorAll("#statusFilterBar .status-chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      visibleLimit = 60;
+      renderEpisodes();
+    };
+    document.getElementById("episodeGrid").onclick = (e) => {
+      const card = e.target.closest("[data-ep-id]");
+      if (!card) return;
+      const ep = findEpisodeById(card.dataset.epId);
+      if (ep) playEpisode(ep);
+    };
+    document.getElementById("loadMoreBtn").onclick = () => { visibleLimit += 60; renderEpisodes(); };
+    document.getElementById("groupModeBtn").onclick = () => {
+      groupMode = groupMode === "season" ? "folder" : "season";
+      document.getElementById("groupModeLabel").textContent = groupMode === "season" ? "By Season" : "By Folder";
+      activeGroupKey = "";
+      renderGroups();
+    };
+
+    let searchDebounce = null;
+    const searchInput = document.getElementById("searchInput");
+    const searchClearBtn = document.getElementById("searchClearBtn");
+    searchInput.oninput = () => {
+      searchClearBtn.classList.toggle("visible", searchInput.value.length > 0);
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => { visibleLimit = 60; renderEpisodes(); }, 150);
+    };
+    searchClearBtn.onclick = () => {
+      searchInput.value = "";
+      searchClearBtn.classList.remove("visible");
+      visibleLimit = 60;
+      renderEpisodes();
+    };
+
+    document.getElementById("syncBtn").onclick = () => syncLibrary(true).catch((e) => showToast(e.message));
+
+    function openConnectModal() {
+      const cfg = getConfig();
+      document.getElementById("clientIdInput").value = cfg.clientId || PREFILLED_CLIENT_ID;
+      document.getElementById("apiKeyInput").value = cfg.apiKey || "";
+      document.getElementById("folderIdInput").value = cfg.rootFolderId || "";
+      updateAccountUI();
+      if (hasValidToken()) { browserStack = []; loadDriveBrowser("root", "My Drive"); }
+      Overlay.open("settingsModal");
+    }
+
+    document.getElementById("accountBtn").onclick = openConnectModal;
+    document.getElementById("settingsBtn").onclick = openConnectModal;
+
+    function openHistoryModal() {
+      document.getElementById("historySearchInput").value = "";
+      renderHistoryModalList();
+      Overlay.open("historyModal");
+    }
+    document.getElementById("historyBtn").onclick = openHistoryModal;
+    document.getElementById("viewAllHistoryBtn").onclick = openHistoryModal;
+    document.getElementById("historySearchInput").oninput = renderHistoryModalList;
+
+    document.getElementById("historyList").onclick = (e) => {
+      const delBtn = e.target.closest("[data-del-hist]");
+      if (delBtn) {
+        const id = delBtn.dataset.delHist;
+        const hist = getHistory();
+        delete hist[id];
+        localStorage.setItem(STORE.hist, JSON.stringify(hist));
+        ThumbDB.del(`stop_${id}`);
+        renderHistoryModalList();
+        renderContinueShelf();
+        renderGroups();
+        return;
+      }
+      const row = e.target.closest("[data-hist-id]");
+      if (!row) return;
+      const ep = findEpisodeById(row.dataset.histId);
+      Overlay.closeModal("historyModal");
+      if (ep) playEpisode(ep);
+    };
+
+    document.getElementById("clearHistoryBtn").onclick = () => {
+      localStorage.removeItem(STORE.hist);
+      Overlay.closeModal("historyModal");
+      renderContinueShelf();
+      renderGroups();
+      updatePlayerControlsState();
+      showToast("Watch history cleared");
+    };
+
+    document.getElementById("toggleKeyBtn").onclick = () => {
+      const inp = document.getElementById("apiKeyInput");
+      inp.type = inp.type === "password" ? "text" : "password";
+    };
+    document.getElementById("pasteFolderBtn").onclick = async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) { document.getElementById("folderIdInput").value = text.trim(); showToast("Pasted"); }
+      } catch (_) { showToast("Paste manually"); }
+    };
+    document.getElementById("saveConfigBtn").onclick = async () => {
+      const clientId = document.getElementById("clientIdInput").value.trim() || PREFILLED_CLIENT_ID;
+      const apiKey = document.getElementById("apiKeyInput").value.trim();
+      const rootFolderId = extractFolderId(document.getElementById("folderIdInput").value);
+      if (!rootFolderId) { showToast("Select or paste a Drive folder"); return; }
+      if (!hasValidToken() && !apiKey && !clientId) { showToast("Sign in with Google or enter an API Key"); return; }
+      localStorage.setItem(STORE.cfg, JSON.stringify({ clientId, apiKey, rootFolderId }));
+      await syncCredsToSW();
+      Overlay.closeModal("settingsModal");
+      updateAccountUI();
+      syncLibrary(true).catch((e) => showToast(e.message));
+    };
+
+    // Startup: Ensure pre-filled Client ID is present in input & config
+    document.getElementById("clientIdInput").value = getConfig().clientId || PREFILLED_CLIENT_ID;
+    updateAccountUI();
+    scheduleSilentRefresh();
+    renderContinueShelf();
+    syncLibrary(false).catch((err) => { document.getElementById("syncStatus").textContent = err.message; });
+
+    window.addEventListener("load", () => {
+      setTimeout(() => {
+        if (!silentAttempted && !hasValidToken()) {
+          silentAttempted = true;
+          trySilentRefresh();
+        }
+      }, 900);
+    });
+  </script>
+</body>
+</html>

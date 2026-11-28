@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #06080e;
+    color: #f8fafc;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Custom hide native video controls so custom VLC HUD is always authoritative */
+video::-webkit-media-controls,
+video::-webkit-media-controls-enclosure,
+video::-webkit-media-controls-panel {
+  display: none !important;
+  opacity: 0 !important;
+}
+
+/* Thin subtle scrollbars for rails & drawers */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Aspect ratio modifiers for VLC video stage */
+.ratio-fit video {
+  object-fit: contain;
+}
+.ratio-fill video {
+  object-fit: cover;
+}
+.ratio-stretch video {
+  object-fit: fill;
+}
+.ratio-cinema video {
+  object-fit: contain;
+  transform: scale(1.33, 1);
+}
+.ratio-classic video {
+  object-fit: contain;
+  transform: scale(0.84, 1);
+}
+
+/* Fullscreen stage rule */
+.video-stage-container:fullscreen,
+.video-stage-container:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100dvh !important;
+  aspect-ratio: auto !important;
+  background: #000 !important;
+}

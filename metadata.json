@@ -1,0 +1,6 @@
+{
+  "name": "DriveVLC Cinema Stream",
+  "description": "VLC-inspired Google Drive season and episode cinema player with multi-track audio language switching, SRT/ASS/VTT subtitle engine, 200% audio boost, and Cloud HD transcode failover.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
